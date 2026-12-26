@@ -153,3 +153,13 @@ async def test_websocket_admin_only(hass, mgr, hass_ws_client, hass_admin_user, 
                            {"type": "shell_ui/get", "script_id": "w"}], 1):
         await ro.send_json({"id": i, **m})
         assert (await ro.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_action_descriptions(hass, mgr):
+    from homeassistant.helpers.service import async_get_all_descriptions
+
+    await mgr.async_save({"name": "Uso de disco", "description": "Mostra o disco", "content": "df",
+                          "fields": [{"name": "pasta", "default": "/"}]})
+    d = (await async_get_all_descriptions(hass))[D]["uso_de_disco"]
+    assert (d["name"], d["description"]) == ("Uso de disco", "Mostra o disco")
+    assert d["fields"]["pasta"]["default"] == "/"
