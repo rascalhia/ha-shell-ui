@@ -2,6 +2,8 @@
 
 Crie, edite, execute e mantenha shell scripts pela interface do Home Assistant, sem mexer no `configuration.yaml`.
 
+> **Em teste (0.1.0).** Os testes automatizados passam no Home Assistant 2026.2.3 e 2026.10.4, mas a integração ainda não foi validada em uso real no HAOS nem no app do celular. Mantenha seus `shell_command` no YAML até conferir cada script.
+
 ## Instalar
 
 Pelo HACS, adicione `https://github.com/rascalhia/ha-shell-ui` como repositório personalizado do tipo **Integração**, instale e siga a partir do passo 2. Para instalar à mão:
