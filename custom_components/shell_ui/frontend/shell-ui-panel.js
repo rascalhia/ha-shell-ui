@@ -1,4 +1,4 @@
-/* Painel do Shell UI. Sem dependências e sem etapa de build. */
+/* Shell UI panel. No dependencies and no build step. */
 
 const PT = {
   new: "Novo script", import: "Importar do YAML", search: "Buscar", archivedList: "Arquivados",
@@ -61,7 +61,7 @@ const EN = {
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
-/** Cria um elemento. Texto sempre entra como texto, nunca como HTML. */
+/** Create an element. Text is always inserted as text, never as HTML. */
 function h(tag, props, ...children) {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(props || {})) {
@@ -167,7 +167,7 @@ class ShellUiPanel extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._state = null;
-    this._sel = null; // id do script aberto; "" = novo
+    this._sel = null; // id of the open script; "" = new
     this._draft = null;
     this._clean = "";
     this._tab = "script";
@@ -242,7 +242,7 @@ class ShellUiPanel extends HTMLElement {
     this._renderDetail();
   }
 
-  /* ------------------------------------------------------------ utilidades */
+  /* ------------------------------------------------------------ helpers */
 
   _ws(type, data = {}) {
     return this._hass.callWS({ type: `shell_ui/${type}`, ...data });
@@ -305,7 +305,7 @@ class ShellUiPanel extends HTMLElement {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      // Sem HTTPS o navegador não libera a API acima
+      // Browsers do not expose the API above without HTTPS
       const area = h("textarea", { value: text, style: "position:fixed;opacity:0" });
       this.shadowRoot.append(area);
       area.select();
@@ -315,7 +315,7 @@ class ShellUiPanel extends HTMLElement {
     this._notify(this.t("copied"), true);
   }
 
-  /* ----------------------------------------------------------------- lista */
+  /* ----------------------------------------------------------------- list */
 
   _renderList() {
     if (!this._state) return;
@@ -348,23 +348,23 @@ class ShellUiPanel extends HTMLElement {
       ...(match.length ? [] : [h("div", { class: "blank" }, this.t("noMatch"))]));
   }
 
-  /* --------------------------------------------------------------- detalhe */
+  /* --------------------------------------------------------------- detail */
 
   get _dirty() {
     return this._draft && JSON.stringify(this._draft) !== this._clean;
   }
-  /** Guarda o rascunho na aba: o app do celular pode recarregar a página. */
+  /** Keep the draft in the tab: the mobile app may reload the page. */
   _keepDraft() {
     try {
       if (this._dirty) sessionStorage.setItem("shell-ui-draft", JSON.stringify({ id: this._sel, draft: this._draft }));
       else sessionStorage.removeItem("shell-ui-draft");
-    } catch { /* armazenamento bloqueado: segue sem rascunho */ }
+    } catch { /* storage is blocked: carry on without a draft */ }
   }
   async _recover() {
     let kept;
     try {
       kept = JSON.parse(sessionStorage.getItem("shell-ui-draft"));
-    } catch { /* nada a recuperar */ }
+    } catch { /* nothing to recover */ }
     if (!kept || (kept.id && !this._state.scripts.some((s) => s.id === kept.id))) return;
     await this._open(kept.id);
     if (this._sel !== kept.id) return;
@@ -531,7 +531,7 @@ class ShellUiPanel extends HTMLElement {
     }
   }
 
-  /* -------------------------------------------------------------- execução */
+  /* -------------------------------------------------------------- running */
 
   _runsOf(id) {
     return (this._state?.runs || []).filter((r) => r.script_id === id);
@@ -553,7 +553,7 @@ class ShellUiPanel extends HTMLElement {
   async _run() {
     if (this._dirty && !(await this._save())) return;
     const fields = this._script.fields;
-    // Com parâmetros, a primeira parada é o formulário da aba Execuções
+    // With parameters, the form on the Runs tab comes first
     if (fields.length && this._tab !== "runs") return this._setTab("runs");
     if (this._script.confirm && !(await this._ask(this.t("runAsk"), this.t("run")))) return;
     const data = {};
@@ -577,7 +577,7 @@ class ShellUiPanel extends HTMLElement {
       this._error(err);
     }
   }
-  /** Busca a saída e repete a cada segundo enquanto o script roda. */
+  /** Fetch the output, repeating every second while the script runs. */
   async _loadRun(id) {
     clearTimeout(this._poll);
     this._runId = id;
@@ -646,7 +646,7 @@ class ShellUiPanel extends HTMLElement {
       : [h("p", { class: "hint" }, this.t("noRuns"))]));
   }
 
-  /* ------------------------------------------------------------ importação */
+  /* ------------------------------------------------------------ import */
 
   async _import() {
     let list;

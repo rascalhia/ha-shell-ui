@@ -1,0 +1,3 @@
+# Each release of this package ships a Home Assistant version (this one: 2026.10.4)
+pytest-homeassistant-custom-component==0.13.375
+home-assistant-frontend

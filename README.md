@@ -1,61 +1,61 @@
 # Shell UI
 
-Crie, edite, execute e mantenha shell scripts pela interface do Home Assistant, sem mexer no `configuration.yaml`.
+Create, edit, run and maintain shell scripts from the Home Assistant UI, without touching `configuration.yaml`.
 
-> **Em teste (0.1.0).** Os testes automatizados passam no Home Assistant 2026.2.3 e 2026.10.4, mas a integração ainda não foi validada em uso real no HAOS nem no app do celular. Mantenha seus `shell_command` no YAML até conferir cada script.
+> **In testing (0.1.0).** The automated tests pass on Home Assistant 2026.2.3 and 2026.10.4, but the integration has not been validated in real use on HAOS or in the mobile app yet. Keep your `shell_command` entries in YAML until you have checked each script.
 
-## Instalar
+## Install
 
-Pelo HACS, adicione `https://github.com/rascalhia/ha-shell-ui` como repositório personalizado do tipo **Integração**, instale e siga a partir do passo 2. Para instalar à mão:
+With HACS, add `https://github.com/rascalhia/ha-shell-ui` as a custom repository of type **Integration**, download it and continue from step 2. To install by hand:
 
-1. Copie `custom_components/shell_ui` para `/config/custom_components/shell_ui`.
-2. Reinicie o Home Assistant.
-3. Em **Configurações > Dispositivos e serviços > Adicionar integração**, escolha **Shell UI**.
+1. Copy `custom_components/shell_ui` to `/config/custom_components/shell_ui`.
+2. Restart Home Assistant.
+3. Go to **Settings > Devices & services > Add integration** and choose **Shell UI**.
 
-O painel aparece na barra lateral, só para administradores.
+The panel appears in the sidebar, for administrators only. It is available in English and Portuguese and follows your Home Assistant language.
 
-## Usar
+## Usage
 
-- **Ação:** cada script vira `shell_ui.<identificador>`, com resposta `stdout`, `stderr` e `returncode`.
-- **Botão:** cada script vira `button.shell_ui_<identificador>`, com o resultado da última execução nos atributos. O botão usa os valores padrão dos parâmetros.
-- **Evento:** ao terminar, dispara `shell_ui_finished` com `script_id`, `status` e `returncode`. O status é `ok`, `error`, `timeout` ou `stopped`.
+- **Action:** each script becomes `shell_ui.<identifier>`, with `stdout`, `stderr` and `returncode` in the response.
+- **Button:** each script becomes `button.shell_ui_<identifier>`, with the result of the last run in its attributes. The button uses the default values of the parameters.
+- **Event:** when a run ends, `shell_ui_finished` is fired with `script_id`, `status` and `returncode`. The status is `ok`, `error`, `timeout` or `stopped`.
 
 ```yaml
 actions:
-  - action: shell_ui.uso_de_disco
+  - action: shell_ui.disk_usage
     data:
-      pasta: /media
-    response_variable: resultado
+      folder: /media
+    response_variable: result
   - action: notify.notify
     data:
-      message: "{{ resultado.stdout }}"
+      message: "{{ result.stdout }}"
 ```
 
-O identificador é criado a partir do nome e não muda se você renomear o script.
+The identifier is created from the name and does not change if you rename the script.
 
-## Parâmetros
+## Parameters
 
-Em bash, sh e python3, os parâmetros chegam como variáveis de ambiente. Use `"$pasta"`, com aspas. O valor nunca é interpretado como comando, a não ser que o próprio script faça isso, com `eval` por exemplo.
+In bash, sh and python3, parameters arrive as environment variables. Use `"$folder"`, with quotes. The value is never interpreted as a command, unless the script itself does so, with `eval` for example.
 
-"Comando com template" funciona como o `shell_command` com template: uma linha, sem pipes, e só os argumentos aceitam `{{ }}`.
+"Command with template" works like `shell_command` with a template: one line, no pipes, and only the arguments accept `{{ }}`.
 
-## Importar do YAML
+## Import from YAML
 
-O botão de importar copia os `shell_command` existentes e não altera o YAML. Depois:
+The import button copies your existing `shell_command` entries and does not change the YAML. Then:
 
-1. Teste cada script no painel.
-2. Troque `shell_command.x` por `shell_ui.x` nas automações.
-3. Só então remova do YAML.
+1. Test each script in the panel.
+2. Replace `shell_command.x` with `shell_ui.x` in your automations.
+3. Only then remove the entries from YAML.
 
-Valores de `!secret` usados no comando são copiados já resolvidos.
+`!secret` values used in a command are copied already resolved.
 
-## Bom saber
+## Good to know
 
-- Os scripts rodam dentro do Home Assistant, com as permissões dele, na pasta `/config`. Para outra máquina, use `ssh` com a chave em `/config/.ssh`.
-- O painel é só para administradores. As ações e os botões podem ser acionados por qualquer usuário do Home Assistant, como no `shell_command`.
-- Nada é apagado pelo painel: arquivar desativa a ação e o botão, e dá para restaurar.
-- São guardadas as últimas 20 versões de cada script. Quando esse limite passa, a mais antiga sai.
-- A saída das últimas 10 execuções fica só na memória e some ao reiniciar. São mantidos até 256 KB de `stdout` e de `stderr`.
-- Um processo deixado em segundo plano deve redirecionar a saída: `comando >/dev/null 2>&1 &`.
-- Os scripts ficam em `/config/.storage/shell_ui`, incluídos no backup do Home Assistant. Evite escrever senhas neles.
-- Remover a integração não apaga esse arquivo.
+- Scripts run inside Home Assistant, with its permissions, in the `/config` folder. For another machine, use `ssh` with the key in `/config/.ssh`.
+- The panel is for administrators only. The actions and buttons can be triggered by any Home Assistant user, as with `shell_command`.
+- The panel never deletes scripts: archiving disables the action and the button, and can be undone.
+- The last 20 versions of each script are kept. Past that limit, the oldest one is dropped.
+- The output of the last 10 runs is kept in memory only and is lost on restart. Up to 256 KB of `stdout` and of `stderr` are kept.
+- A process left in the background should redirect its output: `command >/dev/null 2>&1 &`.
+- Scripts are stored in `/config/.storage/shell_ui`, which is included in Home Assistant backups. Avoid writing passwords in them.
+- Removing the integration does not delete that file.

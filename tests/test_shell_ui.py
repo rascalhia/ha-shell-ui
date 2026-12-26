@@ -10,7 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 D = "shell_ui"
 YAML = {
     "shell_command": {
-        "ola": "echo ola | tr a-z A-Z",
+        "hello": "echo hello | tr a-z A-Z",
         "volume": "echo vol {{ volume }} {{ states('sun.sun') }}",
     }
 }
@@ -37,14 +37,14 @@ async def call(hass, name, data=None):
 
 
 async def test_multiline_and_fields(hass, mgr):
-    await mgr.async_save({"name": "Olá Mundo", "content": 'for i in 1 2; do\n echo "$i $nome"\ndone; pwd',
-                          "fields": [{"name": "nome", "required": True}]})
-    r = await call(hass, "ola_mundo", {"nome": "$(id); `id` ção"})
+    await mgr.async_save({"name": "Olá World", "content": 'for i in 1 2; do\n echo "$i $who"\ndone; pwd',
+                          "fields": [{"name": "who", "required": True}]})
+    r = await call(hass, "ola_world", {"who": "$(id); `id` ção"})
     assert r["stdout"] == f"1 $(id); `id` ção\n2 $(id); `id` ção\n{hass.config.config_dir}"
     with pytest.raises(ServiceValidationError):
-        await call(hass, "ola_mundo")
+        await call(hass, "ola_world")
     with pytest.raises(ServiceValidationError):
-        await call(hass, "ola_mundo", {"nome": "x", "PATH": "/x"})
+        await call(hass, "ola_world", {"who": "x", "PATH": "/x"})
 
 
 async def test_nonzero(hass, mgr):
@@ -82,9 +82,9 @@ async def test_stop_and_single(hass, mgr):
 
 
 async def test_background_child_does_not_block(hass, mgr):
-    await mgr.async_save({"name": "b", "content": "sleep 5 & echo pronto", "timeout": 4})
+    await mgr.async_save({"name": "b", "content": "sleep 5 & echo ready", "timeout": 4})
     r = await call(hass, "b")
-    assert r["returncode"] == 0 and r["stdout"] == "pronto"
+    assert r["returncode"] == 0 and r["stdout"] == "ready"
 
 
 async def test_cancelled_caller_stops_script(hass, mgr):
@@ -100,17 +100,17 @@ async def test_cancelled_caller_stops_script(hass, mgr):
 
 
 async def test_big_output(hass, mgr):
-    await mgr.async_save({"name": "g", "content": "head -c 2000000 /dev/zero | tr '\\0' a; echo FIM"})
+    await mgr.async_save({"name": "g", "content": "head -c 2000000 /dev/zero | tr '\\0' a; echo END"})
     await call(hass, "g")
     d = mgr.runs["g"][0].detail()
-    assert d["truncated"] and len(d["stdout"]) == 256 * 1024 and d["stdout"].endswith("FIM\n")
+    assert d["truncated"] and len(d["stdout"]) == 256 * 1024 and d["stdout"].endswith("END\n")
 
 
 async def test_import(hass, mgr):
     with patch("homeassistant.config.async_hass_config_yaml", return_value=YAML):
-        assert await mgr.async_import(["ola", "volume"]) == ["ola", "volume"]
+        assert await mgr.async_import(["hello", "volume"]) == ["hello", "volume"]
         assert all(c["exists"] for c in await mgr.async_import_candidates())
-    assert (await call(hass, "ola"))["stdout"] == "OLA"
+    assert (await call(hass, "hello"))["stdout"] == "HELLO"
     assert [f["name"] for f in mgr.scripts["volume"]["fields"]] == ["volume"]
     assert (await call(hass, "volume", {"volume": "5; id"}))["stdout"] == "vol 5; id unknown"
 
@@ -135,11 +135,11 @@ async def test_archive_versions_persist(hass, mgr, hass_storage):
 
 
 async def test_button(hass, mgr):
-    await mgr.async_save({"name": "p", "content": "echo oi"})
+    await mgr.async_save({"name": "p", "content": "echo hi"})
     await hass.async_block_till_done()
     await hass.services.async_call("button", "press", {"entity_id": "button.shell_ui_p"}, blocking=True)
     await mgr.runs["p"][0].task
-    assert mgr.runs["p"][0].stdout.text() == "oi\n"
+    assert mgr.runs["p"][0].stdout.text() == "hi\n"
 
 
 async def test_websocket_admin_only(hass, mgr, hass_ws_client, hass_admin_user, hass_read_only_access_token):
@@ -153,3 +153,13 @@ async def test_websocket_admin_only(hass, mgr, hass_ws_client, hass_admin_user, 
                            {"type": "shell_ui/get", "script_id": "w"}], 1):
         await ro.send_json({"id": i, **m})
         assert (await ro.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_action_descriptions(hass, mgr):
+    from homeassistant.helpers.service import async_get_all_descriptions
+
+    await mgr.async_save({"name": "Disk usage", "description": "Show the disk", "content": "df",
+                          "fields": [{"name": "folder", "default": "/"}]})
+    d = (await async_get_all_descriptions(hass))[D]["disk_usage"]
+    assert (d["name"], d["description"]) == ("Disk usage", "Show the disk")
+    assert d["fields"]["folder"]["default"] == "/"

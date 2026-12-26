@@ -1,0 +1,3 @@
+# Minimum supported version (2026.2). When changing it, update hacs.json too
+pytest-homeassistant-custom-component==0.13.316
+home-assistant-frontend

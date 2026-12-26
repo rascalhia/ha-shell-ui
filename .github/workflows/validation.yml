@@ -1,0 +1,35 @@
+name: Validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # HA and HACS rules change even when the code does not
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The names hassfest and hacs are required by the main branch rule
+jobs:
+  hassfest:
+    name: hassfest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: home-assistant/actions/hassfest@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
+
+  hacs:
+    name: hacs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The HACS docs say to use main; the tags have not moved since 2022
+      - uses: hacs/action@main
+        with:
+          category: integration

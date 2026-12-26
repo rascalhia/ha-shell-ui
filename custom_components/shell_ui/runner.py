@@ -1,4 +1,4 @@
-"""Execução dos scripts em processos separados."""
+"""Run scripts in separate processes."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ STOPPED = "stopped"
 
 
 class Output:
-    """Guarda o final da saída, com limite de tamanho."""
+    """Keep the tail of the output, up to a size limit."""
 
     def __init__(self) -> None:
         self._data = bytearray()
@@ -43,7 +43,7 @@ class Output:
 
 @dataclass
 class Run:
-    """Uma execução de um script."""
+    """A single run of a script."""
 
     script_id: str
     source: str
@@ -83,7 +83,7 @@ class Run:
 
 
 def build_argv(interpreter: str, content: str) -> list[str]:
-    """Monta a linha de comando. `content` já vem renderizado se for template."""
+    """Build the command line. Templates in `content` are already rendered."""
     if interpreter == "command":
         return shlex.split(content)
     return [interpreter, "-c", content]
@@ -95,10 +95,10 @@ async def _read(stream: asyncio.StreamReader, output: Output) -> None:
 
 
 async def _exited(process: asyncio.subprocess.Process) -> None:
-    """Espera só o processo principal terminar.
+    """Wait only for the main process to exit.
 
-    process.wait() também espera a saída fechar, e um filho em segundo plano
-    pode segurá-la aberta. Por isso o código de retorno é consultado.
+    process.wait() also waits for the output to close, and a background child
+    can hold it open. That is why the return code is polled.
     """
     waiter = asyncio.create_task(process.wait())
     try:
@@ -109,8 +109,8 @@ async def _exited(process: asyncio.subprocess.Process) -> None:
 
 
 async def _terminate(process: asyncio.subprocess.Process) -> None:
-    """Encerra o processo e os filhos dele, primeiro de forma educada."""
-    # start_new_session faz o pid ser também o id do grupo
+    """Stop the process and its children, gracefully at first."""
+    # start_new_session makes the pid the process group id too
     with suppress(ProcessLookupError, PermissionError):
         os.killpg(process.pid, signal.SIGTERM)
     with suppress(TimeoutError):
@@ -124,7 +124,7 @@ async def _terminate(process: asyncio.subprocess.Process) -> None:
 async def execute(
     run: Run, argv: list[str], env: dict[str, str], cwd: str, timeout: int
 ) -> None:
-    """Executa e preenche `run`. Só levanta exceção se for cancelada."""
+    """Execute and fill in `run`. Only raises if cancelled."""
     try:
         process = await asyncio.create_subprocess_exec(
             *argv,
@@ -157,7 +157,7 @@ async def execute(
         if not waiter.done():
             status = STOPPED if stopper.done() else TIMEOUT
             await _terminate(process)
-        # Um filho em segundo plano pode segurar a saída aberta: não espera por ele
+        # A background child may hold the output open: do not wait for it
         await asyncio.wait(readers, timeout=1)
     except asyncio.CancelledError:
         with suppress(ProcessLookupError, PermissionError):

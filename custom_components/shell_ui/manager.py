@@ -1,4 +1,4 @@
-"""Armazena os scripts, registra as ações e controla as execuções."""
+"""Store the scripts, register the actions and control the runs."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ _TEMPLATE_MARKS = ("{{", "{%", "{#")
 
 
 class ShellUiError(ServiceValidationError):
-    """Erro com código, traduzido pelo painel e pelo Home Assistant."""
+    """Error with a code, translated by the panel and by Home Assistant."""
 
     def __init__(self, code: str, **placeholders: str) -> None:
         super().__init__(
@@ -92,11 +92,11 @@ def _clean_fields(raw: Any) -> list[dict[str, Any]]:
 
 
 class ShellUiManager:
-    """Estado da integração."""
+    """State of the integration."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
-        # private: o arquivo só pode ser lido pelo usuário do Home Assistant
+        # private: only the Home Assistant user can read the file
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, DOMAIN, private=True
         )
@@ -143,7 +143,7 @@ class ShellUiManager:
 
     @callback
     def state(self) -> dict[str, Any]:
-        """Resumo enviado ao painel, sem conteúdo nem saída."""
+        """Summary sent to the panel, without content or output."""
         hidden = ("content", "versions")
         return {
             "interpreters": self.interpreters,
@@ -154,12 +154,12 @@ class ShellUiManager:
             "runs": [r.summary() for runs in self.runs.values() for r in runs],
         }
 
-    # ---------------------------------------------------------------- edição
+    # ---------------------------------------------------------------- editing
 
     async def async_save(
         self, data: dict[str, Any], script_id: str | None = None
     ) -> dict[str, Any]:
-        """Cria (script_id=None) ou atualiza um script."""
+        """Create (script_id=None) or update a script."""
         old = self.get(script_id) if script_id else None
         name = str(data.get("name") or "").strip()
         if not name:
@@ -224,17 +224,17 @@ class ShellUiManager:
         return script
 
     async def async_archive(self, script_id: str, archived: bool) -> None:
-        """Arquiva ou restaura. Nada é apagado."""
+        """Archive or restore. Nothing is deleted."""
         script = self.get(script_id)
         script["archived"] = archived
         await self._store.async_save(self._data())
         self._sync_service(script)
         self._changed()
 
-    # ------------------------------------------------------------ importação
+    # ------------------------------------------------------------ import
 
     async def async_import_candidates(self) -> list[dict[str, Any]]:
-        """Lê os shell_command do YAML, sem alterar o YAML."""
+        """Read shell_command entries from YAML without changing it."""
         config = await conf_util.async_hass_config_yaml(self.hass)
         commands = config.get("shell_command") or {}
         return [
@@ -248,7 +248,7 @@ class ShellUiManager:
         ]
 
     async def async_import(self, ids: list[str]) -> list[str]:
-        """Copia comandos do YAML para a integração."""
+        """Copy commands from YAML into the integration."""
         done = []
         for item in await self.async_import_candidates():
             if item["id"] not in ids or item["exists"]:
@@ -263,7 +263,7 @@ class ShellUiManager:
                     "fields": self._template_fields(item["command"])
                     if item["template"]
                     else [],
-                    # mesmo comportamento do shell_command
+                    # same behavior as shell_command
                     "timeout": DEFAULT_TIMEOUT,
                     "parallel": True,
                 }
@@ -272,7 +272,7 @@ class ShellUiManager:
         return done
 
     def _template_fields(self, command: str) -> list[dict[str, Any]]:
-        """Descobre as variáveis que o template espera receber."""
+        """Find the variables the template expects to receive."""
         with suppress(jinja2.TemplateError, AttributeError):
             env = Template(command, self.hass)._env  # noqa: SLF001
             names = jinja2.meta.find_undeclared_variables(env.parse(command))
@@ -283,7 +283,7 @@ class ShellUiManager:
             ]
         return []
 
-    # -------------------------------------------------------------- execução
+    # -------------------------------------------------------------- running
 
     @callback
     def _sync_service(self, script: dict[str, Any]) -> None:
@@ -297,7 +297,7 @@ class ShellUiManager:
             try:
                 await asyncio.shield(run.task)
             except asyncio.CancelledError:
-                # A automação foi interrompida: interrompe o script junto
+                # The automation was interrupted: stop the script with it
                 run.stop_event.set()
                 raise
             if run.status == runner.TIMEOUT:
@@ -341,7 +341,7 @@ class ShellUiManager:
     def async_start(
         self, script_id: str, data: dict[str, Any], source: str
     ) -> runner.Run:
-        """Valida e inicia uma execução em segundo plano."""
+        """Validate and start a run in the background."""
         script = self.get(script_id)
         if script["archived"]:
             raise ShellUiError("archived", script=script_id)
@@ -363,7 +363,7 @@ class ShellUiManager:
         content = script["content"]
         env: dict[str, str] = {}
         if script["interpreter"] == "command":
-            # Igual ao shell_command: o programa é fixo, só os argumentos variam
+            # Same as shell_command: fixed program, only the arguments vary
             program, _, args = content.strip().partition(" ")
             rendered = Template(args, self.hass).async_render(
                 variables=values, parse_result=False
@@ -404,9 +404,9 @@ class ShellUiManager:
                 script["last_run"] = summary
                 self._store.async_delay_save(self._data, 10)
             if run.status in (runner.ERROR, runner.TIMEOUT):
-                # A saída fica fora do log porque pode conter senhas
+                # The output stays out of the log because it may contain passwords
                 _LOGGER.warning(
-                    "Script %s: %s (código %s)",
+                    "Script %s: %s (code %s)",
                     run.script_id,
                     run.status,
                     run.returncode,

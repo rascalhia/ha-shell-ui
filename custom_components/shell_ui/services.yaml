@@ -1,0 +1,3 @@
+# The shell_ui.<script> actions are created and described dynamically in manager.py.
+# hassfest requires this file to exist.
+{}

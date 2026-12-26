@@ -1,4 +1,4 @@
-"""Shell UI: cria, edita e executa shell scripts pela interface."""
+"""Shell UI: create, edit and run shell scripts from the UI."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Registra o que só pode ser registrado uma vez."""
+    """Register what can only be registered once."""
     websocket.async_register(hass)
     await hass.http.async_register_static_paths(
         [StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "frontend"), False)]

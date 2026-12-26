@@ -1,4 +1,4 @@
-"""API usada pelo painel. Todos os comandos exigem administrador."""
+"""API used by the panel. Every command requires an administrator."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from typing import Any
 
 try:
     import probatio as vol
-except ImportError:  # versões do Home Assistant anteriores ao probatio
+except ImportError:  # Home Assistant versions before probatio
     import voluptuous as vol
 
 from homeassistant.components import websocket_api
@@ -21,7 +21,7 @@ from .manager import ShellUiError, ShellUiManager
 
 
 def _command(schema: dict) -> Callable:
-    """Registra um comando que devolve o resultado da função."""
+    """Register a command that returns the function's result."""
 
     def decorator(func: Callable) -> Callable:
         @websocket_api.websocket_command(schema)
@@ -60,7 +60,7 @@ def ws_subscribe(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Envia o estado agora e a cada mudança."""
+    """Send the state now and on every change."""
 
     @callback
     def send() -> None:

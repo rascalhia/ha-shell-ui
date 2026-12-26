@@ -1,0 +1,68 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: Pytest (HA ${{ matrix.ha }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ha: minimum
+            python: "3.13"
+            requirements: requirements_test_min.txt
+          - ha: current
+            python: "3.14"
+            requirements: requirements_test.txt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: ${{ matrix.requirements }}
+      - run: pip install -r ${{ matrix.requirements }}
+      - run: python -m pytest
+
+  panel:
+    name: Panel syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Via stdin so it is checked as a module, which is how HA loads it
+      - run: node --input-type=module --check < custom_components/shell_ui/frontend/shell-ui-panel.js
+
+  # Sums up the jobs above under the name required by the main branch rule
+  tests:
+    name: tests
+    needs: [pytest, panel]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check that everything passed
+        env:
+          PYTEST: ${{ needs.pytest.result }}
+          PANEL: ${{ needs.panel.result }}
+        run: |
+          echo "pytest: $PYTEST, panel: $PANEL"
+          [ "$PYTEST" = success ] && [ "$PANEL" = success ]

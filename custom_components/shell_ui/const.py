@@ -1,4 +1,4 @@
-"""Constantes da integração Shell UI."""
+"""Constants for the Shell UI integration."""
 
 DOMAIN = "shell_ui"
 PANEL_URL = "shell-ui"
@@ -9,7 +9,7 @@ SIGNAL_CHANGED = f"{DOMAIN}_changed"
 SIGNAL_NEW_SCRIPT = f"{DOMAIN}_new_script"
 EVENT_FINISHED = f"{DOMAIN}_finished"
 
-# "command" reproduz o shell_command com template: sem shell, só argumentos.
+# "command" mirrors shell_command with templates: no shell, arguments only.
 INTERPRETERS = ("bash", "sh", "python3", "command")
 
 DEFAULT_TIMEOUT = 60
