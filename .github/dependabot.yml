@@ -11,8 +11,8 @@ updates:
       actions:
         patterns: ["*"]
 
-  # Atualiza o Home Assistant usado nos testes. O arquivo _min fica fixo de
-  # propósito, porque representa a versão mínima aceita.
+  # Updates the Home Assistant version used in tests. The _min file is pinned on
+  # purpose, because it represents the minimum supported version.
   - package-ecosystem: pip
     directory: /
     exclude-paths:

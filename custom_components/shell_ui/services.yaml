@@ -1,3 +1,3 @@
-# As ações shell_ui.<script> são criadas e descritas dinamicamente em manager.py.
-# O hassfest exige que este arquivo exista.
+# The shell_ui.<script> actions are created and described dynamically in manager.py.
+# hassfest requires this file to exist.
 {}

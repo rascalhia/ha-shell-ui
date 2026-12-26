@@ -1,4 +1,4 @@
-name: Testes
+name: Tests
 
 on:
   push:
@@ -10,22 +10,22 @@ permissions:
   contents: read
 
 concurrency:
-  group: testes-${{ github.ref }}
+  group: tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   pytest:
-    name: Testes (HA ${{ matrix.ha }})
+    name: Pytest (HA ${{ matrix.ha }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - ha: mínimo
+          - ha: minimum
             python: "3.13"
             requirements: requirements_test_min.txt
-          - ha: atual
+          - ha: current
             python: "3.14"
             requirements: requirements_test.txt
     steps:
@@ -40,29 +40,29 @@ jobs:
       - run: pip install -r ${{ matrix.requirements }}
       - run: python -m pytest
 
-  painel:
-    name: Sintaxe do painel
+  panel:
+    name: Panel syntax
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Via stdin para ser verificado como módulo, que é como o HA carrega
+      # Via stdin so it is checked as a module, which is how HA loads it
       - run: node --input-type=module --check < custom_components/shell_ui/frontend/shell-ui-panel.js
 
-  # Resume os jobs acima no nome exigido pela regra de proteção da main
+  # Sums up the jobs above under the name required by the main branch rule
   tests:
     name: tests
-    needs: [pytest, painel]
+    needs: [pytest, panel]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Confere se tudo passou
+      - name: Check that everything passed
         env:
           PYTEST: ${{ needs.pytest.result }}
-          PAINEL: ${{ needs.painel.result }}
+          PANEL: ${{ needs.panel.result }}
         run: |
-          echo "pytest: $PYTEST, painel: $PAINEL"
-          [ "$PYTEST" = success ] && [ "$PAINEL" = success ]
+          echo "pytest: $PYTEST, panel: $PANEL"
+          [ "$PYTEST" = success ] && [ "$PANEL" = success ]

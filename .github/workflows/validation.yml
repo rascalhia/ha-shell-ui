@@ -1,18 +1,18 @@
-name: Validação
+name: Validation
 
 on:
   push:
     branches: [main]
   pull_request:
   schedule:
-    # As regras do HA e do HACS mudam mesmo sem mudança no código
+    # HA and HACS rules change even when the code does not
     - cron: "17 9 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Os nomes hassfest e hacs são exigidos pela regra de proteção da main
+# The names hassfest and hacs are required by the main branch rule
 jobs:
   hassfest:
     name: hassfest
@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # A documentação do HACS manda usar main; as tags estão paradas desde 2022
+      # The HACS docs say to use main; the tags have not moved since 2022
       - uses: hacs/action@main
         with:
           category: integration

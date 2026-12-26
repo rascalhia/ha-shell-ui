@@ -1,4 +1,4 @@
-"""Um botão por script, para usar em dashboards."""
+"""One button per script, for use in dashboards."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add) -> Non
 
 
 class ScriptButton(ButtonEntity):
-    """Executa o script em segundo plano ao ser pressionado."""
+    """Run the script in the background when pressed."""
 
     _attr_should_poll = False
 

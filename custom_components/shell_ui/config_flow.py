@@ -1,4 +1,4 @@
-"""Instalação pela interface, sem perguntas."""
+"""Set up from the UI, with no questions."""
 
 from __future__ import annotations
 

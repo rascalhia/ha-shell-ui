@@ -13,5 +13,5 @@ def _enable(enable_custom_integrations):
 
 @pytest.fixture
 def mock_bluetooth_adapters():
-    """Sem Bluetooth nos testes."""
+    """No Bluetooth in tests."""
     yield
