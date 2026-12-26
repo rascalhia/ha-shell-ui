@@ -1,0 +1,24 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Sao_Paulo
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Atualiza o Home Assistant usado nos testes. O arquivo _min fica fixo de
+  # propósito, porque representa a versão mínima aceita.
+  - package-ecosystem: pip
+    directory: /
+    exclude-paths:
+      - requirements_test_min.txt
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: America/Sao_Paulo
