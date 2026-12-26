@@ -15,7 +15,6 @@ concurrency:
 
 jobs:
   pytest:
-    # O nome não leva a versão: ele é usado nas regras de proteção da main
     name: Testes (HA ${{ matrix.ha }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -51,3 +50,19 @@ jobs:
           persist-credentials: false
       # Via stdin para ser verificado como módulo, que é como o HA carrega
       - run: node --input-type=module --check < custom_components/shell_ui/frontend/shell-ui-panel.js
+
+  # Resume os jobs acima no nome exigido pela regra de proteção da main
+  tests:
+    name: tests
+    needs: [pytest, painel]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confere se tudo passou
+        env:
+          PYTEST: ${{ needs.pytest.result }}
+          PAINEL: ${{ needs.painel.result }}
+        run: |
+          echo "pytest: $PYTEST, painel: $PAINEL"
+          [ "$PYTEST" = success ] && [ "$PAINEL" = success ]
