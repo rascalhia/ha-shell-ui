@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Shell UI",
+        "description": "Adiciona o painel Shell UI à barra lateral, visível só para administradores."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Já configurado."
+    }
+  },
+  "exceptions": {
+    "not_found": {
+      "message": "Script não encontrado: {script}"
+    },
+    "name_required": {
+      "message": "Informe um nome."
+    },
+    "content_required": {
+      "message": "O script está vazio."
+    },
+    "content_invalid": {
+      "message": "O script passa de 100 KB ou tem caracteres inválidos."
+    },
+    "invalid_interpreter": {
+      "message": "Interpretador inválido."
+    },
+    "invalid_timeout": {
+      "message": "O tempo limite deve ficar entre 0 e 86400 segundos."
+    },
+    "invalid_id": {
+      "message": "O nome precisa ter letras ou números."
+    },
+    "id_exists": {
+      "message": "Já existe um script com o identificador {script}, ativo ou arquivado."
+    },
+    "invalid_field": {
+      "message": "Parâmetro inválido: {field}. Use letras minúsculas, números e _."
+    },
+    "duplicate_field": {
+      "message": "Parâmetro repetido: {field}"
+    },
+    "archived": {
+      "message": "O script {script} está arquivado."
+    },
+    "already_running": {
+      "message": "O script {script} já está em execução."
+    },
+    "missing_field": {
+      "message": "Falta o parâmetro obrigatório: {field}"
+    },
+    "unknown_field": {
+      "message": "Parâmetro não declarado no script: {field}"
+    },
+    "bad_quotes": {
+      "message": "Aspas desbalanceadas no comando: {error}"
+    },
+    "run_not_found": {
+      "message": "Essa execução não está mais no histórico."
+    },
+    "timeout": {
+      "message": "O script {script} passou do tempo limite e foi interrompido."
+    }
+  }
+}

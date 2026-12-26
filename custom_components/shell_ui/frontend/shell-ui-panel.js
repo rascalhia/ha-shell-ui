@@ -1,0 +1,675 @@
+/* Painel do Shell UI. Sem dependências e sem etapa de build. */
+
+const PT = {
+  new: "Novo script", import: "Importar do YAML", search: "Buscar", archivedList: "Arquivados",
+  empty: "Nenhum script ainda", emptyHint: "Crie o primeiro ou importe os shell_command que já estão no YAML.",
+  noMatch: "Nada encontrado.", pick: "Escolha um script na lista.",
+  tabScript: "Script", tabRuns: "Execuções",
+  name: "Nome", description: "Descrição", interpreter: "Interpretador", content: "Conteúdo",
+  command: "Comando com template", missing: "não instalado",
+  hintScript: "Roda dentro do Home Assistant, na pasta /config. Os parâmetros chegam como variáveis: $nome.",
+  hintPython: "Roda dentro do Home Assistant, na pasta /config. Leia os parâmetros com os.environ[\"nome\"].",
+  hintCommand: "Uma linha, sem pipes nem redirecionamento. Aceita templates nos argumentos, como o shell_command.",
+  fields: "Parâmetros", addField: "Adicionar parâmetro", fieldName: "nome", fieldDefault: "valor padrão",
+  required: "Obrigatório", removeField: "Remover parâmetro",
+  options: "Opções", timeout: "Tempo limite em segundos (0 = sem limite)", icon: "Ícone",
+  parallel: "Permitir execuções simultâneas", confirm: "Pedir confirmação ao executar pelo painel",
+  usage: "Como usar", usageAction: "Ação", usageButton: "Botão", copy: "Copiar", copied: "Copiado",
+  versions: "Versões anteriores", loadVersion: "Carregar no editor", versionLoaded: "Versão carregada. Salve para aplicar.",
+  save: "Salvar", saved: "Salvo", run: "Executar", saveRun: "Salvar e executar", stop: "Interromper",
+  archive: "Arquivar", restore: "Restaurar", archivedNote: "Arquivado: a ação e o botão estão desativados.",
+  back: "Voltar", running: "Executando", ok: "Concluído", error: "Erro", timeoutS: "Tempo esgotado", stopped: "Interrompido",
+  never: "Nunca executado", noRuns: "Nenhuma execução desde que o Home Assistant iniciou.",
+  code: "código", noOutput: "Sem saída", truncated: "Saída longa: só o final foi guardado.", stderr: "Erros (stderr)",
+  panel: "painel", action: "ação", button: "botão",
+  discard: "Descartar as alterações não salvas?", discardYes: "Descartar", cancel: "Cancelar",
+  archiveAsk: "Arquivar este script? Automações que usam a ação dele vão falhar. Dá para restaurar depois.",
+  runAsk: "Executar este script agora?",
+  importTitle: "Importar do YAML", importNone: "Nenhum shell_command encontrado no YAML.",
+  importHint: "Os comandos são copiados e o YAML não é alterado. Depois, troque shell_command.nome por shell_ui.nome nas automações.",
+  recovered: "Rascunho não salvo recuperado.",
+  importGo: "Importar", already: "já existe", failed: "Não deu certo",
+};
+const EN = {
+  new: "New script", import: "Import from YAML", search: "Search", archivedList: "Archived",
+  empty: "No scripts yet", emptyHint: "Create the first one or import the shell_command entries already in your YAML.",
+  noMatch: "Nothing found.", pick: "Choose a script from the list.",
+  tabScript: "Script", tabRuns: "Runs",
+  name: "Name", description: "Description", interpreter: "Interpreter", content: "Content",
+  command: "Command with template", missing: "not installed",
+  hintScript: "Runs inside Home Assistant, in /config. Parameters arrive as variables: $name.",
+  hintPython: "Runs inside Home Assistant, in /config. Read parameters with os.environ[\"name\"].",
+  hintCommand: "One line, no pipes or redirects. Accepts templates in the arguments, like shell_command.",
+  fields: "Parameters", addField: "Add parameter", fieldName: "name", fieldDefault: "default value",
+  required: "Required", removeField: "Remove parameter",
+  options: "Options", timeout: "Timeout in seconds (0 = no limit)", icon: "Icon",
+  parallel: "Allow simultaneous runs", confirm: "Ask before running from the panel",
+  usage: "How to use", usageAction: "Action", usageButton: "Button", copy: "Copy", copied: "Copied",
+  versions: "Previous versions", loadVersion: "Load in editor", versionLoaded: "Version loaded. Save to apply.",
+  save: "Save", saved: "Saved", run: "Run", saveRun: "Save and run", stop: "Stop",
+  archive: "Archive", restore: "Restore", archivedNote: "Archived: its action and button are disabled.",
+  back: "Back", running: "Running", ok: "Finished", error: "Error", timeoutS: "Timed out", stopped: "Stopped",
+  never: "Never run", noRuns: "No runs since Home Assistant started.",
+  code: "code", noOutput: "No output", truncated: "Long output: only the end was kept.", stderr: "Errors (stderr)",
+  panel: "panel", action: "action", button: "button",
+  discard: "Discard unsaved changes?", discardYes: "Discard", cancel: "Cancel",
+  archiveAsk: "Archive this script? Automations that use its action will fail. You can restore it later.",
+  runAsk: "Run this script now?",
+  importTitle: "Import from YAML", importNone: "No shell_command found in the YAML.",
+  importHint: "Commands are copied and the YAML is not changed. Then replace shell_command.name with shell_ui.name in your automations.",
+  recovered: "Unsaved draft recovered.",
+  importGo: "Import", already: "already exists", failed: "That didn't work",
+};
+
+/** Cria um elemento. Texto sempre entra como texto, nunca como HTML. */
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key.startsWith("on") && typeof value === "function") el.addEventListener(key.slice(2), value);
+    else if (key in el && key !== "list") el[key] = value;
+    else el.setAttribute(key, value === true ? "" : value);
+  }
+  el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return el;
+}
+const icon = (name) => h("ha-icon", { icon: name, "aria-hidden": "true" });
+
+const CSS = `
+:host { display:block; height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px)); color:var(--primary-text-color); background:var(--primary-background-color);
+  font-family:var(--ha-font-family-body, Roboto, system-ui, sans-serif); font-size:15px; line-height:1.45; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+.app { display:flex; flex-direction:column; height:100%; }
+header { display:flex; align-items:center; gap:4px; height:var(--header-height,56px); padding:0 8px; flex:none;
+  background:var(--app-header-background-color,var(--primary-color)); color:var(--app-header-text-color,#fff);
+  border-bottom:var(--app-header-border-bottom,none); }
+header h1 { flex:1; margin:0 8px; font-size:20px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(300px,360px) 1fr; grid-template-rows:minmax(0,1fr); }
+.pane { min-width:0; min-height:0; overflow:auto; }
+.list { border-right:1px solid var(--divider-color); padding:12px 12px 24px; }
+.detail { display:flex; flex-direction:column; overflow:hidden; }
+.scroll { flex:1; min-height:0; overflow:auto; padding:16px; }
+.inner { max-width:880px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
+button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; }
+button:disabled { opacity:.45; cursor:default; }
+:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }
+.ib { width:44px; height:44px; flex:none; display:inline-grid; place-items:center; border-radius:50%; }
+.ib:hover:not(:disabled) { background:color-mix(in srgb, currentColor 10%, transparent); }
+.btn { min-height:44px; padding:0 18px; border-radius:22px; font-weight:500; display:inline-flex; align-items:center;
+  justify-content:center; gap:8px; border:1px solid var(--divider-color); white-space:nowrap; }
+.btn.main { background:var(--primary-color); color:var(--text-primary-color,#fff); border-color:transparent; }
+.btn.bad { color:var(--error-color); border-color:currentColor; }
+.btn ha-icon { --mdc-icon-size:20px; }
+input[type=text], input[type=number], input[type=search], select, textarea { width:100%; font:inherit; font-size:16px;
+  color:inherit; background:var(--card-background-color); border:1px solid var(--input-outlined-idle-border-color,var(--divider-color));
+  border-radius:8px; padding:10px 12px; min-height:44px; }
+textarea { font-family:var(--ha-font-family-code,ui-monospace,Menlo,Consolas,monospace); font-size:14px; line-height:1.5;
+  min-height:300px; resize:vertical; white-space:pre; overflow:auto; tab-size:2; }
+label.f { display:flex; flex-direction:column; gap:6px; font-size:14px; color:var(--secondary-text-color); }
+label.f > * { color:var(--primary-text-color); }
+label.c { display:flex; align-items:center; gap:10px; min-height:44px; }
+label.c input { width:20px; height:20px; flex:none; accent-color:var(--primary-color); }
+.hint, label.f > .hint { margin:0; font-size:13px; color:var(--secondary-text-color); }
+h2 { margin:0; font-size:16px; font-weight:500; }
+section { display:flex; flex-direction:column; gap:10px; }
+.two { display:grid; grid-template-columns:2fr 1fr; gap:14px; }
+.tools { display:flex; gap:8px; margin-bottom:12px; }
+.tools input { flex:1; min-width:0; }
+.row { display:flex; align-items:center; gap:4px; border-radius:12px; }
+.row:hover, .row.on { background:var(--card-background-color); }
+.row.on { box-shadow:inset 0 0 0 1px var(--primary-color); }
+.open { flex:1; min-width:0; min-height:64px; display:flex; align-items:center; gap:14px; text-align:left; padding:8px 4px 8px 12px; }
+.open > ha-icon { color:var(--state-icon-color,var(--secondary-text-color)); flex:none; }
+.open span { min-width:0; } .open b { display:block; font-weight:500; overflow-wrap:anywhere; }
+.st { font-size:13px; color:var(--secondary-text-color); }
+.st.running { color:var(--info-color,var(--primary-color)); }
+.st.error, .st.timeout { color:var(--error-color); }
+.group { margin:18px 12px 4px; font-size:13px; color:var(--secondary-text-color); }
+.blank { padding:40px 16px; text-align:center; color:var(--secondary-text-color); display:flex; flex-direction:column; gap:14px; align-items:center; }
+.blank p { margin:0; max-width:36ch; }
+.tabs { display:flex; flex:none; border-bottom:1px solid var(--divider-color); padding:0 8px; }
+.tabs button { min-height:48px; padding:0 16px; border-bottom:2px solid transparent; color:var(--secondary-text-color); }
+.tabs button[aria-selected=true] { color:var(--primary-text-color); border-color:var(--primary-color); }
+.bar { flex:none; display:flex; gap:8px; justify-content:flex-end; padding:10px 16px;
+  border-top:1px solid var(--divider-color); background:var(--card-background-color); }
+.field { display:grid; grid-template-columns:1fr 1fr auto auto; gap:8px; align-items:center; }
+.code { display:flex; align-items:center; gap:4px; }
+.code code { flex:1; min-width:0; overflow-wrap:anywhere; font-family:var(--ha-font-family-code,ui-monospace,monospace); font-size:14px; }
+.code small { width:52px; color:var(--secondary-text-color); font-size:13px; }
+pre { margin:0; padding:12px; border-radius:8px; background:var(--card-background-color); border:1px solid var(--divider-color);
+  font-family:var(--ha-font-family-code,ui-monospace,monospace); font-size:13px; line-height:1.5; white-space:pre;
+  max-height:60vh; overflow:auto; }
+pre.err { border-color:var(--error-color); }
+.run { width:100%; min-height:48px; padding:8px 0; display:flex; align-items:center; gap:10px; text-align:left;
+  border-top:1px solid var(--divider-color); }
+.run span:last-child { margin-left:auto; text-align:right; }
+.msg { flex:none; display:flex; align-items:center; gap:8px; padding:10px 16px; background:var(--error-color); color:#fff; }
+.msg.good { background:var(--success-color,#2e7d32); } .msg span { flex:1; }
+dialog { border:0; border-radius:20px; padding:22px; width:min(440px,calc(100vw - 32px)); max-height:80vh; overflow:auto;
+  background:var(--card-background-color); color:var(--primary-text-color); }
+dialog::backdrop { background:rgba(0,0,0,.5); }
+dialog p { margin:0 0 14px; } dialog h2 { margin-bottom:10px; }
+.acts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:18px; }
+.cand { overflow-wrap:anywhere; min-width:0; } .cand small { display:block; color:var(--secondary-text-color); font-family:ui-monospace,monospace; }
+@media (max-width:869px) {
+  .body { grid-template-columns:1fr; } .list { border:0; }
+  .app[data-view=list] .detail, .app[data-view=detail] .list { display:none; }
+  .two { grid-template-columns:1fr; }
+  .field { grid-template-columns:1fr 1fr; padding-bottom:8px; border-bottom:1px solid var(--divider-color); }
+  .field .ib { justify-self:end; }
+}
+@media (min-width:870px) { .backbtn { display:none; } }
+`;
+
+class ShellUiPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._state = null;
+    this._sel = null; // id do script aberto; "" = novo
+    this._draft = null;
+    this._clean = "";
+    this._tab = "script";
+    this._runId = null;
+    this._detail = null;
+    this._query = "";
+    this._values = {};
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (this._menu) this._menu.hass = hass;
+    if (first && this.isConnected) this._start();
+  }
+  set narrow(value) {
+    this._narrow = value;
+    if (this._menu) this._menu.narrow = value;
+  }
+
+  connectedCallback() {
+    if (this._hass) this._start();
+  }
+  disconnectedCallback() {
+    this._unsub?.then((u) => u(), () => {});
+    this._unsub = null;
+    clearTimeout(this._poll);
+    clearInterval(this._clock);
+  }
+
+  t(key) {
+    return ((this._hass?.language || "").startsWith("pt") ? PT : EN)[key];
+  }
+
+  _start() {
+    if (this._unsub) return;
+    if (!this._app) this._build();
+    this._unsub = this._hass.connection.subscribeMessage((state) => {
+      const first = !this._state;
+      this._state = state;
+      if (first) this._recover();
+      this._renderList();
+      if (this._sel) this._onRunsChanged();
+    }, { type: "shell_ui/subscribe" });
+    this._unsub.catch((err) => this._error(err));
+    this._clock = setInterval(() => this._renderList(), 30000);
+    if (this._runId) this._loadRun(this._runId);
+  }
+
+  _build() {
+    this._menu = h("ha-menu-button");
+    this._menu.hass = this._hass;
+    this._menu.narrow = this._narrow;
+    this._back = h("button", { class: "ib backbtn", title: this.t("back"), "aria-label": this.t("back"), hidden: true,
+      onclick: () => this._leave(() => this._close()) }, icon("mdi:arrow-left"));
+    this._title = h("h1", {}, "Shell UI");
+    this._listEl = h("div", { class: "rows" });
+    this._detailEl = h("main", { class: "pane detail" });
+    this._msg = h("div", { role: "status" });
+    this._app = h("div", { class: "app", "data-view": "list" },
+      h("header", {}, this._back, this._menu, this._title,
+        h("button", { class: "ib", title: this.t("import"), "aria-label": this.t("import"), onclick: () => this._import() }, icon("mdi:import")),
+        h("button", { class: "ib", title: this.t("new"), "aria-label": this.t("new"), onclick: () => this._leave(() => this._open("")) }, icon("mdi:plus"))),
+      this._msg,
+      h("div", { class: "body" },
+        h("nav", { class: "pane list" },
+          h("div", { class: "tools" }, h("input", { type: "search", placeholder: this.t("search"), "aria-label": this.t("search"),
+            oninput: (e) => { this._query = e.target.value.toLowerCase(); this._renderList(); } })),
+          this._listEl),
+        this._detailEl));
+    this.shadowRoot.append(h("style", {}, CSS), this._app);
+    this._renderDetail();
+  }
+
+  /* ------------------------------------------------------------ utilidades */
+
+  _ws(type, data = {}) {
+    return this._hass.callWS({ type: `shell_ui/${type}`, ...data });
+  }
+  _notify(text, good) {
+    clearTimeout(this._msgTimer);
+    this._msg.className = `msg ${good ? "good" : ""}`;
+    this._msg.replaceChildren(h("span", {}, text));
+    this._msgTimer = setTimeout(() => this._clearMsg(), good ? 2500 : 8000);
+  }
+  _clearMsg() {
+    this._msg.className = "";
+    this._msg.replaceChildren();
+  }
+  _error(err) {
+    const known = {
+      pt: { name_required: "Informe um nome.", content_required: "O script está vazio.", invalid_timeout: "O tempo limite deve ficar entre 0 e 86400 segundos.",
+        content_invalid: "O script passa de 100 KB ou tem caracteres inválidos.", invalid_id: "O nome precisa ter letras ou números.",
+        id_exists: "Já existe um script com este identificador, ativo ou arquivado", invalid_field: "Use só letras minúsculas, números e _ no parâmetro",
+        duplicate_field: "Parâmetro repetido", already_running: "Este script já está em execução.", missing_field: "Preencha o parâmetro obrigatório",
+        bad_quotes: "Aspas desbalanceadas no comando", run_not_found: "Essa execução não está mais no histórico.", not_loaded: "A integração não está carregada." },
+      en: { name_required: "Enter a name.", content_required: "The script is empty.", invalid_timeout: "The timeout must be between 0 and 86400 seconds.",
+        content_invalid: "The script is over 100 KB or has invalid characters.", invalid_id: "The name needs letters or numbers.",
+        id_exists: "A script with this identifier already exists, active or archived", invalid_field: "Use only lowercase letters, numbers and _ in the parameter",
+        duplicate_field: "Repeated parameter", already_running: "This script is already running.", missing_field: "Fill in the required parameter",
+        bad_quotes: "Unbalanced quotes in the command", run_not_found: "That run is no longer in the history.", not_loaded: "The integration is not loaded." },
+    }[(this._hass.language || "").startsWith("pt") ? "pt" : "en"][err?.code];
+    const detail = err?.message || "";
+    if (!known) this._notify(`${this.t("failed")}: ${detail || err}`);
+    else this._notify(known.endsWith(".") || !detail ? known : `${known}: ${detail}`);
+  }
+  _ago(iso) {
+    const s = (Date.parse(iso) - Date.now()) / 1000;
+    const f = new Intl.RelativeTimeFormat(this._hass.language || "en", { numeric: "auto" });
+    for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60]])
+      if (Math.abs(s) >= size) return f.format(Math.round(s / size), unit);
+    return f.format(Math.min(0, Math.round(s)), "second");
+  }
+  _date(iso) {
+    return new Date(iso).toLocaleString(this._hass.language, { dateStyle: "short", timeStyle: "medium" });
+  }
+  _status(status) {
+    return this.t(status === "timeout" ? "timeoutS" : status);
+  }
+  _dialog(build) {
+    return new Promise((resolve) => {
+      const dialog = h("dialog", { onclose: () => { dialog.remove(); resolve(dialog.result); } });
+      const done = (value) => { dialog.result = value; dialog.close(); };
+      dialog.append(...build(done));
+      this.shadowRoot.append(dialog);
+      dialog.showModal();
+    });
+  }
+  _ask(text, yes, bad) {
+    return this._dialog((done) => [h("p", {}, text), h("div", { class: "acts" },
+      h("button", { class: "btn", onclick: () => done(false) }, this.t("cancel")),
+      h("button", { class: `btn ${bad ? "bad" : "main"}`, onclick: () => done(true) }, yes))]);
+  }
+  async _copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Sem HTTPS o navegador não libera a API acima
+      const area = h("textarea", { value: text, style: "position:fixed;opacity:0" });
+      this.shadowRoot.append(area);
+      area.select();
+      document.execCommand("copy");
+      area.remove();
+    }
+    this._notify(this.t("copied"), true);
+  }
+
+  /* ----------------------------------------------------------------- lista */
+
+  _renderList() {
+    if (!this._state) return;
+    const { scripts, runs } = this._state;
+    const match = scripts
+      .filter((s) => `${s.name} ${s.id} ${s.description}`.toLowerCase().includes(this._query))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const row = (s) => {
+      const active = runs.find((r) => r.script_id === s.id && r.status === "running");
+      const last = active || s.last_run;
+      return h("div", { class: `row ${s.id === this._sel ? "on" : ""}` },
+        h("button", { class: "open", onclick: () => s.id !== this._sel && this._leave(() => this._open(s.id)) },
+          icon(s.icon),
+          h("span", {}, h("b", {}, s.name),
+            h("span", { class: `st ${last?.status || ""}` }, last ? `${this._status(last.status)}, ${this._ago(last.started_at)}` : this.t("never")))),
+        !s.archived && (active
+          ? h("button", { class: "ib", title: this.t("stop"), "aria-label": `${this.t("stop")}: ${s.name}`, onclick: () => this._stop(active.id) }, icon("mdi:stop"))
+          : h("button", { class: "ib", title: this.t("run"), "aria-label": `${this.t("run")}: ${s.name}`, onclick: () => this._quickRun(s) }, icon("mdi:play"))));
+    };
+    const live = match.filter((s) => !s.archived);
+    const old = match.filter((s) => s.archived);
+    if (!scripts.length) {
+      this._listEl.replaceChildren(h("div", { class: "blank" }, h("b", {}, this.t("empty")), h("p", {}, this.t("emptyHint")),
+        h("button", { class: "btn main", onclick: () => this._open("") }, this.t("new")),
+        h("button", { class: "btn", onclick: () => this._import() }, this.t("import"))));
+      return;
+    }
+    this._listEl.replaceChildren(...live.map(row),
+      ...(old.length ? [h("div", { class: "group" }, this.t("archivedList")), ...old.map(row)] : []),
+      ...(match.length ? [] : [h("div", { class: "blank" }, this.t("noMatch"))]));
+  }
+
+  /* --------------------------------------------------------------- detalhe */
+
+  get _dirty() {
+    return this._draft && JSON.stringify(this._draft) !== this._clean;
+  }
+  /** Guarda o rascunho na aba: o app do celular pode recarregar a página. */
+  _keepDraft() {
+    try {
+      if (this._dirty) sessionStorage.setItem("shell-ui-draft", JSON.stringify({ id: this._sel, draft: this._draft }));
+      else sessionStorage.removeItem("shell-ui-draft");
+    } catch { /* armazenamento bloqueado: segue sem rascunho */ }
+  }
+  async _recover() {
+    let kept;
+    try {
+      kept = JSON.parse(sessionStorage.getItem("shell-ui-draft"));
+    } catch { /* nada a recuperar */ }
+    if (!kept || (kept.id && !this._state.scripts.some((s) => s.id === kept.id))) return;
+    await this._open(kept.id);
+    if (this._sel !== kept.id) return;
+    this._draft = kept.draft;
+    this._renderDetail();
+    this._notify(this.t("recovered"), true);
+  }
+  async _leave(next) {
+    if (this._dirty && !(await this._ask(this.t("discard"), this.t("discardYes"), true))) return;
+    next();
+  }
+  _close() {
+    this._sel = this._draft = this._script = null;
+    this._runId = this._detail = null;
+    clearTimeout(this._poll);
+    this._keepDraft();
+    this._renderDetail();
+    this._renderList();
+  }
+  _setScript(script) {
+    this._script = script;
+    const src = script || { name: "", description: "", icon: "mdi:console", interpreter: this._state?.interpreters.includes("bash") === false ? "sh" : "bash",
+      content: "", timeout: 60, fields: [], parallel: false, confirm: false };
+    const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm } = src;
+    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, fields: src.fields.map((f) => ({ ...f })) };
+    this._clean = JSON.stringify(this._draft);
+  }
+  async _open(id, tab = "script") {
+    let script = null;
+    try {
+      if (id) script = await this._ws("get", { script_id: id });
+    } catch (err) {
+      return this._error(err);
+    }
+    this._sel = id;
+    this._tab = tab;
+    this._runId = this._detail = null;
+    this._values = {};
+    this._setScript(script);
+    if (tab === "runs") this._pickLatest();
+    this._renderDetail();
+    this._renderList();
+  }
+
+  _renderDetail() {
+    const open = this._sel !== null;
+    this._app.dataset.view = open ? "detail" : "list";
+    this._back.hidden = !open;
+    this._title.textContent = open ? this._script?.name || this.t("new") : "Shell UI";
+    if (!open) {
+      this._detailEl.replaceChildren(h("div", { class: "blank" }, h("p", {}, this.t("pick"))));
+      return;
+    }
+    const tab = (key, label) => h("button", { role: "tab", "aria-selected": String(this._tab === key), onclick: () => this._setTab(key) }, label);
+    this._bar = h("div", { class: "bar" });
+    this._scroll = h("div", { class: "scroll" });
+    this._detailEl.replaceChildren(
+      ...(this._script ? [h("div", { class: "tabs", role: "tablist" }, tab("script", this.t("tabScript")), tab("runs", this.t("tabRuns")))] : []),
+      this._scroll, this._bar);
+    if (this._tab === "script") this._renderEditor();
+    else this._renderRuns();
+    this._renderBar();
+  }
+  _setTab(tab) {
+    this._tab = tab;
+    if (tab === "runs" && !this._runId) this._pickLatest();
+    this._renderDetail();
+  }
+
+  _renderBar() {
+    if (!this._bar) return;
+    this._keepDraft();
+    const archived = this._script?.archived;
+    const active = this._activeRun();
+    this._bar.replaceChildren(...[
+      this._tab === "script" && h("button", { class: "btn", disabled: !this._dirty, onclick: () => this._save() }, this.t("save")),
+      active
+        ? h("button", { class: "btn bad", onclick: () => this._stop(active.id) }, icon("mdi:stop"), this.t("stop"))
+        : !archived && h("button", { class: "btn main", onclick: () => this._run() }, icon("mdi:play"), this._dirty ? this.t("saveRun") : this.t("run")),
+    ].filter(Boolean));
+  }
+
+  _renderEditor() {
+    const d = this._draft;
+    const set = (key, conv = (e) => e.target.value) => (e) => { d[key] = conv(e); this._renderBar(); };
+    const hint = h("p", { class: "hint" });
+    const setHint = () => { hint.textContent = this.t({ command: "hintCommand", python3: "hintPython" }[d.interpreter] || "hintScript"); };
+    setHint();
+    const raw = { spellcheck: false, autocapitalize: "off", autocomplete: "off", autocorrect: "off" };
+    const area = h("textarea", { ...raw, value: d.content, oninput: set("content"), wrap: "off" });
+    const has = this._state?.interpreters || [];
+    const fields = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
+    const drawFields = () => fields.replaceChildren(...d.fields.map((f, i) => {
+      const up = (key, get = (e) => e.target.value) => (e) => { f[key] = get(e); this._renderBar(); };
+      return h("div", { class: "field" },
+        h("input", { type: "text", ...raw, value: f.name, placeholder: this.t("fieldName"), "aria-label": this.t("fieldName"), oninput: up("name") }),
+        h("input", { type: "text", ...raw, value: f.default, placeholder: this.t("fieldDefault"), "aria-label": this.t("fieldDefault"), oninput: up("default") }),
+        h("label", { class: "c" }, h("input", { type: "checkbox", checked: f.required, onchange: up("required", (e) => e.target.checked) }), this.t("required")),
+        h("button", { class: "ib", title: this.t("removeField"), "aria-label": this.t("removeField"),
+          onclick: () => { d.fields.splice(i, 1); drawFields(); this._renderBar(); } }, icon("mdi:close")));
+    }));
+    drawFields();
+    const usage = this._script && [["usageAction", `shell_ui.${this._script.id}`], ["usageButton", this._entity()]];
+    const versions = [...(this._script?.versions || [])].reverse();
+    const check = (key) => h("label", { class: "c" }, h("input", { type: "checkbox", checked: d[key], onchange: set(key, (e) => e.target.checked) }), this.t(key));
+
+    this._scroll.replaceChildren(h("div", { class: "inner" },
+      this._script?.archived && h("p", { class: "hint" }, this.t("archivedNote")),
+      h("div", { class: "two" },
+        h("label", { class: "f" }, this.t("name"), h("input", { type: "text", value: d.name, oninput: set("name") })),
+        h("label", { class: "f" }, this.t("interpreter"), h("select", { onchange: (e) => { set("interpreter")(e); setHint(); } },
+          ["bash", "sh", "python3", "command"].map((i) => h("option", { value: i, selected: i === d.interpreter, disabled: !has.includes(i) },
+            (i === "command" ? this.t("command") : i) + (has.includes(i) ? "" : ` (${this.t("missing")})`)))))),
+      h("label", { class: "f" }, this.t("content"), area, hint),
+      h("label", { class: "f" }, this.t("description"), h("input", { type: "text", value: d.description, oninput: set("description") })),
+      h("section", {}, h("h2", {}, this.t("fields")), fields,
+        h("div", {}, h("button", { class: "btn", onclick: () => { d.fields.push({ name: "", description: "", default: "", required: false }); drawFields(); this._renderBar(); } },
+          icon("mdi:plus"), this.t("addField")))),
+      h("section", {}, h("h2", {}, this.t("options")),
+        h("div", { class: "two" },
+          h("label", { class: "f" }, this.t("timeout"), h("input", { type: "number", min: "0", max: "86400", value: String(d.timeout), oninput: set("timeout", (e) => (e.target.value === "" ? -1 : Number(e.target.value))) })),
+          h("label", { class: "f" }, this.t("icon"), h("input", { type: "text", ...raw, value: d.icon, oninput: set("icon") }))),
+        check("parallel"), check("confirm")),
+      usage && h("section", {}, h("h2", {}, this.t("usage")), ...usage.map(([key, value]) => h("div", { class: "code" }, h("small", {}, this.t(key)), h("code", {}, value),
+        h("button", { class: "ib", title: this.t("copy"), "aria-label": `${this.t("copy")} ${value}`, onclick: () => this._copy(value) }, icon("mdi:content-copy"))))),
+      versions.length > 0 && h("section", {}, h("h2", {}, this.t("versions")), ...versions.map((v) => h("details", {},
+        h("summary", { style: "min-height:40px;padding:8px 0;cursor:pointer" }, this._date(v.saved_at)), h("pre", {}, v.content),
+        h("button", { class: "btn", style: "margin-top:8px", onclick: () => {
+          d.content = v.content; d.interpreter = v.interpreter; this._renderEditor(); this._renderBar();
+          this._scroll.scrollTop = 0; this._notify(this.t("versionLoaded"), true);
+        } }, this.t("loadVersion"))))),
+      this._script && h("div", {}, h("button", { class: "btn", onclick: () => this._archive(!this._script.archived) },
+        this.t(this._script.archived ? "restore" : "archive")))));
+  }
+  _entity() {
+    const reg = Object.values(this._hass.entities || {}).find((e) => e.platform === "shell_ui" && this._hass.states[e.entity_id] && e.entity_id === `button.shell_ui_${this._script.id}`);
+    return reg?.entity_id || `button.shell_ui_${this._script.id}`;
+  }
+
+  async _save() {
+    try {
+      const script = await this._ws("save", { data: this._draft, ...(this._sel ? { script_id: this._sel } : {}) });
+      const top = this._scroll.scrollTop;
+      this._sel = script.id;
+      this._setScript(script);
+      this._renderDetail();
+      this._renderList();
+      this._scroll.scrollTop = top;
+      this._notify(this.t("saved"), true);
+      return true;
+    } catch (err) {
+      this._error(err);
+      return false;
+    }
+  }
+  async _archive(archived) {
+    if (archived && !(await this._ask(this.t("archiveAsk"), this.t("archive"), true))) return;
+    try {
+      await this._ws("archive", { script_id: this._sel, archived });
+      this._script.archived = archived;
+      this._renderDetail();
+    } catch (err) {
+      this._error(err);
+    }
+  }
+
+  /* -------------------------------------------------------------- execução */
+
+  _runsOf(id) {
+    return (this._state?.runs || []).filter((r) => r.script_id === id);
+  }
+  _activeRun() {
+    return this._sel ? this._runsOf(this._sel).find((r) => r.status === "running") : undefined;
+  }
+  _pickLatest() {
+    const last = this._runsOf(this._sel)[0];
+    if (last) this._loadRun(last.id);
+  }
+  async _quickRun(s) {
+    this._leave(async () => {
+      if (this._sel !== s.id || this._dirty) await this._open(s.id, "runs");
+      else this._setTab("runs");
+      if (!s.fields.length) this._run();
+    });
+  }
+  async _run() {
+    if (this._dirty && !(await this._save())) return;
+    const fields = this._script.fields;
+    // Com parâmetros, a primeira parada é o formulário da aba Execuções
+    if (fields.length && this._tab !== "runs") return this._setTab("runs");
+    if (this._script.confirm && !(await this._ask(this.t("runAsk"), this.t("run")))) return;
+    const data = {};
+    for (const f of fields) data[f.name] = this._values[f.name] ?? f.default;
+    try {
+      const run = await this._ws("run", { script_id: this._sel, data });
+      this._clearMsg();
+      this._runId = run.id;
+      this._detail = run;
+      this._tab = "runs";
+      this._renderDetail();
+      this._loadRun(run.id);
+    } catch (err) {
+      this._error(err);
+    }
+  }
+  async _stop(runId) {
+    try {
+      await this._ws("stop", { run_id: runId });
+    } catch (err) {
+      this._error(err);
+    }
+  }
+  /** Busca a saída e repete a cada segundo enquanto o script roda. */
+  async _loadRun(id) {
+    clearTimeout(this._poll);
+    this._runId = id;
+    try {
+      const detail = await this._ws("output", { run_id: id });
+      if (this._runId !== id || !this.isConnected) return;
+      this._detail = detail;
+      if (this._tab === "runs") this._renderOutput();
+      clearTimeout(this._poll);
+      if (detail.status === "running") this._poll = setTimeout(() => this._loadRun(id), 1000);
+    } catch (err) {
+      this._error(err);
+    }
+  }
+  _onRunsChanged() {
+    this._renderBar();
+    if (this._tab !== "runs") return;
+    this._renderHistory();
+    const now = this._runsOf(this._sel).find((r) => r.id === this._runId);
+    if (now && now.status !== this._detail?.status) this._loadRun(this._runId);
+  }
+
+  _renderRuns() {
+    this._outEl = h("section");
+    this._histEl = h("section");
+    const fields = this._script.fields;
+    this._scroll.replaceChildren(h("div", { class: "inner" },
+      fields.length > 0 && !this._script.archived && h("section", {}, h("h2", {}, this.t("fields")), ...fields.map((f) =>
+        h("label", { class: "f" }, f.name + (f.required ? " *" : ""), h("input", { type: "text", spellcheck: false, autocapitalize: "off",
+          value: this._values[f.name] ?? f.default, oninput: (e) => { this._values[f.name] = e.target.value; } }),
+          f.description && h("p", { class: "hint" }, f.description)))),
+      this._outEl, this._histEl));
+    this._renderOutput();
+    this._renderHistory();
+  }
+  _line(r) {
+    const parts = [this._status(r.status)];
+    if (r.returncode !== null && r.status !== "ok") parts.push(`${this.t("code")} ${r.returncode}`);
+    if (r.duration !== null) parts.push(`${r.duration.toLocaleString(this._hass.language)} s`);
+    return h("span", { class: `st ${r.status}` }, parts.join(", "));
+  }
+  _renderOutput() {
+    const r = this._detail;
+    if (!this._outEl) return;
+    if (!r) return this._outEl.replaceChildren();
+    const old = this._outEl.querySelector("pre");
+    const follow = !old || old.scrollHeight - old.scrollTop - old.clientHeight < 40;
+    const pos = old?.scrollTop;
+    const text = r.stdout || r.stderr;
+    this._outEl.replaceChildren(...[this._line(r),
+      r.truncated && h("p", { class: "hint" }, this.t("truncated")),
+      r.stdout && h("div", { class: "code" }, h("pre", { style: "flex:1;min-width:0", tabIndex: 0 }, r.stdout)),
+      r.stderr && h("p", { class: "hint" }, this.t("stderr")),
+      r.stderr && h("pre", { class: r.status === "ok" ? "" : "err", tabIndex: 0 }, r.stderr),
+      !text && r.status !== "running" && h("p", { class: "hint" }, this.t("noOutput")),
+      text && h("div", {}, h("button", { class: "btn", onclick: () => this._copy([r.stdout, r.stderr].filter(Boolean).join("\n")) }, icon("mdi:content-copy"), this.t("copy")))].filter(Boolean));
+    const pre = this._outEl.querySelector("pre");
+    if (pre) pre.scrollTop = follow ? pre.scrollHeight : pos;
+  }
+  _renderHistory() {
+    if (!this._histEl) return;
+    const runs = this._runsOf(this._sel);
+    this._histEl.replaceChildren(...(runs.length ? [h("h2", {}, this.t("tabRuns")), h("div", {}, runs.map((r) =>
+      h("button", { class: "run", onclick: () => { this._loadRun(r.id); this._scroll.scrollTop = 0; } }, this._line(r),
+        h("span", { class: "st" }, `${this._date(r.started_at)}, ${this.t(r.source)}`))))]
+      : [h("p", { class: "hint" }, this.t("noRuns"))]));
+  }
+
+  /* ------------------------------------------------------------ importação */
+
+  async _import() {
+    let list;
+    try {
+      list = await this._ws("import_list");
+    } catch (err) {
+      return this._error(err);
+    }
+    const chosen = new Set(list.filter((c) => !c.exists).map((c) => c.id));
+    const go = await this._dialog((done) => [h("h2", {}, this.t("importTitle")),
+      h("p", { class: "hint" }, this.t(list.length ? "importHint" : "importNone")),
+      ...list.map((c) => h("label", { class: "c" }, h("input", { type: "checkbox", checked: !c.exists, disabled: c.exists,
+        onchange: (e) => (e.target.checked ? chosen.add(c.id) : chosen.delete(c.id)) }),
+        h("span", { class: "cand" }, c.id + (c.exists ? ` (${this.t("already")})` : ""), h("small", {}, c.command.slice(0, 140))))),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(false) }, this.t("cancel")),
+        chosen.size > 0 && h("button", { class: "btn main", onclick: () => done(true) }, this.t("importGo")))]);
+    if (!go || !chosen.size) return;
+    try {
+      await this._ws("import", { ids: [...chosen] });
+    } catch (err) {
+      this._error(err);
+    }
+  }
+}
+
+if (!customElements.get("shell-ui-panel")) customElements.define("shell-ui-panel", ShellUiPanel);

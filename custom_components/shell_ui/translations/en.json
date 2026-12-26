@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Shell UI",
+        "description": "Adds the Shell UI panel to the sidebar, visible to administrators only."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured."
+    }
+  },
+  "exceptions": {
+    "not_found": {
+      "message": "Script not found: {script}"
+    },
+    "name_required": {
+      "message": "Enter a name."
+    },
+    "content_required": {
+      "message": "The script is empty."
+    },
+    "content_invalid": {
+      "message": "The script is over 100 KB or has invalid characters."
+    },
+    "invalid_interpreter": {
+      "message": "Invalid interpreter."
+    },
+    "invalid_timeout": {
+      "message": "The timeout must be between 0 and 86400 seconds."
+    },
+    "invalid_id": {
+      "message": "The name needs letters or numbers."
+    },
+    "id_exists": {
+      "message": "A script with the identifier {script} already exists, active or archived."
+    },
+    "invalid_field": {
+      "message": "Invalid parameter: {field}. Use lowercase letters, numbers and _."
+    },
+    "duplicate_field": {
+      "message": "Repeated parameter: {field}"
+    },
+    "archived": {
+      "message": "The script {script} is archived."
+    },
+    "already_running": {
+      "message": "The script {script} is already running."
+    },
+    "missing_field": {
+      "message": "Missing required parameter: {field}"
+    },
+    "unknown_field": {
+      "message": "Parameter not declared in the script: {field}"
+    },
+    "bad_quotes": {
+      "message": "Unbalanced quotes in the command: {error}"
+    },
+    "run_not_found": {
+      "message": "That run is no longer in the history."
+    },
+    "timeout": {
+      "message": "The script {script} exceeded its timeout and was stopped."
+    }
+  }
+}

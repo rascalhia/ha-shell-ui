@@ -1,0 +1,422 @@
+"""Armazena os scripts, registra as ações e controla as execuções."""
+
+from __future__ import annotations
+
+import asyncio
+from collections import deque
+from contextlib import suppress
+import json
+import logging
+import re
+import shutil
+from typing import Any
+
+import jinja2
+import jinja2.meta
+
+from homeassistant import config as conf_util
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.service import async_set_service_schema
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.template import Template
+from homeassistant.util import dt as dt_util, slugify
+
+from . import runner
+from .const import (
+    DEFAULT_TIMEOUT,
+    DOMAIN,
+    EVENT_FINISHED,
+    INTERPRETERS,
+    MAX_CONTENT,
+    MAX_RUNS_PER_SCRIPT,
+    MAX_TIMEOUT,
+    MAX_VERSIONS,
+    SIGNAL_CHANGED,
+    SIGNAL_NEW_SCRIPT,
+    STORAGE_VERSION,
+)
+
+_LOGGER = logging.getLogger(__name__)
+_FIELD_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+_TEMPLATE_MARKS = ("{{", "{%", "{#")
+
+
+class ShellUiError(ServiceValidationError):
+    """Erro com código, traduzido pelo painel e pelo Home Assistant."""
+
+    def __init__(self, code: str, **placeholders: str) -> None:
+        super().__init__(
+            translation_domain=DOMAIN,
+            translation_key=code,
+            translation_placeholders=placeholders or None,
+        )
+        self.code = code
+        self.placeholders = placeholders
+
+
+def _env_value(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, default=str)
+    return str(value)
+
+
+def _clean_fields(raw: Any) -> list[dict[str, Any]]:
+    fields: list[dict[str, Any]] = []
+    for item in raw or []:
+        name = str(item.get("name", "")).strip()
+        if not _FIELD_RE.match(name):
+            raise ShellUiError("invalid_field", field=name or "?")
+        if any(f["name"] == name for f in fields):
+            raise ShellUiError("duplicate_field", field=name)
+        fields.append(
+            {
+                "name": name,
+                "description": str(item.get("description") or "").strip(),
+                "default": str(item.get("default") or ""),
+                "required": bool(item.get("required")),
+            }
+        )
+    return fields
+
+
+class ShellUiManager:
+    """Estado da integração."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        # private: o arquivo só pode ser lido pelo usuário do Home Assistant
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, DOMAIN, private=True
+        )
+        self.scripts: dict[str, dict[str, Any]] = {}
+        self.runs: dict[str, deque[runner.Run]] = {}
+        self.interpreters: list[str] = []
+
+    async def async_load(self) -> None:
+        data = await self._store.async_load() or {}
+        self.scripts = {s["id"]: s for s in data.get("scripts", [])}
+
+        def _available() -> list[str]:
+            return [i for i in INTERPRETERS if i == "command" or shutil.which(i)]
+
+        self.interpreters = await self.hass.async_add_executor_job(_available)
+        for script in self.scripts.values():
+            self._sync_service(script)
+
+    async def async_unload(self) -> None:
+        tasks = []
+        for runs in self.runs.values():
+            for run in runs:
+                if run.task and not run.task.done():
+                    run.stop_event.set()
+                    tasks.append(run.task)
+        if tasks:
+            await asyncio.wait(tasks)
+        for script_id in list(self.scripts):
+            self.hass.services.async_remove(DOMAIN, script_id)
+        await self._store.async_save(self._data())
+
+    @callback
+    def _data(self) -> dict[str, Any]:
+        return {"scripts": list(self.scripts.values())}
+
+    @callback
+    def _changed(self) -> None:
+        async_dispatcher_send(self.hass, SIGNAL_CHANGED)
+
+    def get(self, script_id: str) -> dict[str, Any]:
+        if script_id not in self.scripts:
+            raise ShellUiError("not_found", script=script_id)
+        return self.scripts[script_id]
+
+    @callback
+    def state(self) -> dict[str, Any]:
+        """Resumo enviado ao painel, sem conteúdo nem saída."""
+        hidden = ("content", "versions")
+        return {
+            "interpreters": self.interpreters,
+            "scripts": [
+                {k: v for k, v in s.items() if k not in hidden}
+                for s in self.scripts.values()
+            ],
+            "runs": [r.summary() for runs in self.runs.values() for r in runs],
+        }
+
+    # ---------------------------------------------------------------- edição
+
+    async def async_save(
+        self, data: dict[str, Any], script_id: str | None = None
+    ) -> dict[str, Any]:
+        """Cria (script_id=None) ou atualiza um script."""
+        old = self.get(script_id) if script_id else None
+        name = str(data.get("name") or "").strip()
+        if not name:
+            raise ShellUiError("name_required")
+        content = str(data.get("content") or "").replace("\r\n", "\n")
+        if not content.strip():
+            raise ShellUiError("content_required")
+        if len(content.encode()) > MAX_CONTENT or "\0" in content:
+            raise ShellUiError("content_invalid")
+        interpreter = data.get("interpreter", "bash")
+        if interpreter not in INTERPRETERS:
+            raise ShellUiError("invalid_interpreter")
+        try:
+            timeout = int(data.get("timeout", DEFAULT_TIMEOUT))
+        except (TypeError, ValueError) as err:
+            raise ShellUiError("invalid_timeout") from err
+        if not 0 <= timeout <= MAX_TIMEOUT:
+            raise ShellUiError("invalid_timeout")
+
+        if old is None:
+            new_id = slugify(str(data.get("id") or name))
+            if not new_id or new_id == "unknown":
+                raise ShellUiError("invalid_id")
+            if new_id in self.scripts:
+                raise ShellUiError("id_exists", script=new_id)
+        else:
+            new_id = old["id"]
+
+        now = dt_util.utcnow().isoformat()
+        versions = list(old["versions"]) if old else []
+        if old and (old["content"], old["interpreter"]) != (content, interpreter):
+            versions.append(
+                {
+                    "content": old["content"],
+                    "interpreter": old["interpreter"],
+                    "saved_at": old["updated_at"],
+                }
+            )
+        script = {
+            "id": new_id,
+            "name": name,
+            "description": str(data.get("description") or "").strip(),
+            "icon": str(data.get("icon") or "").strip() or "mdi:console",
+            "interpreter": interpreter,
+            "content": content,
+            "timeout": timeout,
+            "fields": _clean_fields(data.get("fields")),
+            "parallel": bool(data.get("parallel")),
+            "confirm": bool(data.get("confirm")),
+            "archived": old["archived"] if old else False,
+            "created_at": old["created_at"] if old else now,
+            "updated_at": now,
+            "last_run": old["last_run"] if old else None,
+            "versions": versions[-MAX_VERSIONS:],
+        }
+        self.scripts[new_id] = script
+        await self._store.async_save(self._data())
+        self._sync_service(script)
+        if old is None:
+            async_dispatcher_send(self.hass, SIGNAL_NEW_SCRIPT, new_id)
+        self._changed()
+        return script
+
+    async def async_archive(self, script_id: str, archived: bool) -> None:
+        """Arquiva ou restaura. Nada é apagado."""
+        script = self.get(script_id)
+        script["archived"] = archived
+        await self._store.async_save(self._data())
+        self._sync_service(script)
+        self._changed()
+
+    # ------------------------------------------------------------ importação
+
+    async def async_import_candidates(self) -> list[dict[str, Any]]:
+        """Lê os shell_command do YAML, sem alterar o YAML."""
+        config = await conf_util.async_hass_config_yaml(self.hass)
+        commands = config.get("shell_command") or {}
+        return [
+            {
+                "id": str(key),
+                "command": str(command),
+                "template": any(m in str(command) for m in _TEMPLATE_MARKS),
+                "exists": str(key) in self.scripts,
+            }
+            for key, command in commands.items()
+        ]
+
+    async def async_import(self, ids: list[str]) -> list[str]:
+        """Copia comandos do YAML para a integração."""
+        done = []
+        for item in await self.async_import_candidates():
+            if item["id"] not in ids or item["exists"]:
+                continue
+            script = await self.async_save(
+                {
+                    "id": item["id"],
+                    "name": item["id"].replace("_", " ").capitalize(),
+                    "description": "",
+                    "interpreter": "command" if item["template"] else "sh",
+                    "content": item["command"],
+                    "fields": self._template_fields(item["command"])
+                    if item["template"]
+                    else [],
+                    # mesmo comportamento do shell_command
+                    "timeout": DEFAULT_TIMEOUT,
+                    "parallel": True,
+                }
+            )
+            done.append(script["id"])
+        return done
+
+    def _template_fields(self, command: str) -> list[dict[str, Any]]:
+        """Descobre as variáveis que o template espera receber."""
+        with suppress(jinja2.TemplateError, AttributeError):
+            env = Template(command, self.hass)._env  # noqa: SLF001
+            names = jinja2.meta.find_undeclared_variables(env.parse(command))
+            return [
+                {"name": name}
+                for name in sorted(names - set(env.globals))
+                if _FIELD_RE.match(name)
+            ]
+        return []
+
+    # -------------------------------------------------------------- execução
+
+    @callback
+    def _sync_service(self, script: dict[str, Any]) -> None:
+        script_id = script["id"]
+        if script["archived"]:
+            self.hass.services.async_remove(DOMAIN, script_id)
+            return
+
+        async def handler(call: ServiceCall) -> ServiceResponse:
+            run = self.async_start(script_id, dict(call.data), "action")
+            try:
+                await asyncio.shield(run.task)
+            except asyncio.CancelledError:
+                # A automação foi interrompida: interrompe o script junto
+                run.stop_event.set()
+                raise
+            if run.status == runner.TIMEOUT:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="timeout",
+                    translation_placeholders={"script": script_id},
+                )
+            if not call.return_response:
+                return None
+            return {
+                "stdout": run.stdout.text().strip(),
+                "stderr": run.stderr.text().strip(),
+                "returncode": run.returncode,
+            }
+
+        self.hass.services.async_register(
+            DOMAIN, script_id, handler, supports_response=SupportsResponse.OPTIONAL
+        )
+        async_set_service_schema(
+            self.hass,
+            DOMAIN,
+            script_id,
+            {
+                "name": script["name"],
+                "description": script["description"],
+                "fields": {
+                    f["name"]: {
+                        "name": f["name"],
+                        "description": f["description"],
+                        "required": f["required"],
+                        "selector": {"text": {}},
+                        **({"default": f["default"]} if f["default"] else {}),
+                    }
+                    for f in script["fields"]
+                },
+            },
+        )
+
+    @callback
+    def async_start(
+        self, script_id: str, data: dict[str, Any], source: str
+    ) -> runner.Run:
+        """Valida e inicia uma execução em segundo plano."""
+        script = self.get(script_id)
+        if script["archived"]:
+            raise ShellUiError("archived", script=script_id)
+        runs = self.runs.setdefault(script_id, deque())
+        if not script["parallel"] and any(r.status == runner.RUNNING for r in runs):
+            raise ShellUiError("already_running", script=script_id)
+
+        values = dict(data)
+        for field in script["fields"]:
+            name = field["name"]
+            if values.get(name) in (None, ""):
+                if field["default"]:
+                    values[name] = field["default"]
+                elif field["required"]:
+                    raise ShellUiError("missing_field", field=name)
+                else:
+                    values[name] = ""
+
+        content = script["content"]
+        env: dict[str, str] = {}
+        if script["interpreter"] == "command":
+            # Igual ao shell_command: o programa é fixo, só os argumentos variam
+            program, _, args = content.strip().partition(" ")
+            rendered = Template(args, self.hass).async_render(
+                variables=values, parse_result=False
+            )
+            content = f"{program} {rendered}"
+        else:
+            known = {f["name"] for f in script["fields"]}
+            if unknown := set(values) - known:
+                raise ShellUiError("unknown_field", field=", ".join(sorted(unknown)))
+            env = {name: _env_value(value) for name, value in values.items()}
+
+        try:
+            argv = runner.build_argv(script["interpreter"], content)
+        except ValueError as err:
+            raise ShellUiError("bad_quotes", error=str(err)) from err
+
+        run = runner.Run(script_id, source)
+        runs.appendleft(run)
+        while len(runs) > MAX_RUNS_PER_SCRIPT and runs[-1].status != runner.RUNNING:
+            runs.pop()
+        run.task = self.hass.async_create_background_task(
+            self._async_execute(run, argv, env, script["timeout"]),
+            f"{DOMAIN} {script_id}",
+        )
+        self._changed()
+        return run
+
+    async def _async_execute(
+        self, run: runner.Run, argv: list[str], env: dict[str, str], timeout: int
+    ) -> None:
+        try:
+            await runner.execute(run, argv, env, self.hass.config.config_dir, timeout)
+        finally:
+            if run.status == runner.RUNNING:
+                run.finish(runner.ERROR)
+            summary = run.summary()
+            if script := self.scripts.get(run.script_id):
+                script["last_run"] = summary
+                self._store.async_delay_save(self._data, 10)
+            if run.status in (runner.ERROR, runner.TIMEOUT):
+                # A saída fica fora do log porque pode conter senhas
+                _LOGGER.warning(
+                    "Script %s: %s (código %s)",
+                    run.script_id,
+                    run.status,
+                    run.returncode,
+                )
+            self.hass.bus.async_fire(EVENT_FINISHED, summary)
+            self._changed()
+
+    def find_run(self, run_id: str) -> runner.Run:
+        for runs in self.runs.values():
+            for run in runs:
+                if run.id == run_id:
+                    return run
+        raise ShellUiError("run_not_found")

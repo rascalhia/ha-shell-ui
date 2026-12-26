@@ -1,0 +1,155 @@
+import asyncio
+import os
+from unittest.mock import patch
+
+import pytest
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+D = "shell_ui"
+YAML = {
+    "shell_command": {
+        "ola": "echo ola | tr a-z A-Z",
+        "volume": "echo vol {{ volume }} {{ states('sun.sun') }}",
+    }
+}
+
+
+@pytest.fixture
+async def mgr(hass, tmp_path, hass_storage):
+    hass.config.config_dir = str(tmp_path)
+    assert await async_setup_component(hass, "http", {})
+    with patch("homeassistant.components.frontend.async_setup", return_value=True), \
+         patch("homeassistant.components.panel_custom.async_setup", return_value=True):
+        entry = MockConfigEntry(domain=D)
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    yield hass.data[D]
+    if entry.state.name == "LOADED":
+        await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def call(hass, name, data=None):
+    return await hass.services.async_call(D, name, data or {}, blocking=True, return_response=True)
+
+
+async def test_multiline_and_fields(hass, mgr):
+    await mgr.async_save({"name": "Olá Mundo", "content": 'for i in 1 2; do\n echo "$i $nome"\ndone; pwd',
+                          "fields": [{"name": "nome", "required": True}]})
+    r = await call(hass, "ola_mundo", {"nome": "$(id); `id` ção"})
+    assert r["stdout"] == f"1 $(id); `id` ção\n2 $(id); `id` ção\n{hass.config.config_dir}"
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "ola_mundo")
+    with pytest.raises(ServiceValidationError):
+        await call(hass, "ola_mundo", {"nome": "x", "PATH": "/x"})
+
+
+async def test_nonzero(hass, mgr):
+    events = []
+    hass.bus.async_listen("shell_ui_finished", events.append)
+    await mgr.async_save({"name": "f", "content": "echo x >&2; exit 3"})
+    assert await call(hass, "f") == {"stdout": "", "stderr": "x", "returncode": 3}
+    await hass.async_block_till_done()
+    assert events[0].data["status"] == "error"
+    s = hass.states.get("button.shell_ui_f")
+    assert s.attributes["last_returncode"] == 3
+
+
+async def test_timeout_kills_children(hass, mgr, tmp_path):
+    await mgr.async_save({"name": "t", "content": f"sleep 60 & echo $! > {tmp_path}/pid; wait", "timeout": 1})
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "t")
+    pid = int((tmp_path / "pid").read_text())
+    await asyncio.sleep(0.2)
+    try:
+        assert open(f"/proc/{pid}/stat").read().split()[2] == "Z"
+    except FileNotFoundError:
+        pass
+
+
+async def test_stop_and_single(hass, mgr):
+    await mgr.async_save({"name": "s", "content": "sleep 30", "timeout": 0})
+    run = mgr.async_start("s", {}, "panel")
+    with pytest.raises(ServiceValidationError):
+        mgr.async_start("s", {}, "panel")
+    await asyncio.sleep(0.2)
+    run.stop_event.set()
+    await run.task
+    assert run.status == "stopped"
+
+
+async def test_background_child_does_not_block(hass, mgr):
+    await mgr.async_save({"name": "b", "content": "sleep 5 & echo pronto", "timeout": 4})
+    r = await call(hass, "b")
+    assert r["returncode"] == 0 and r["stdout"] == "pronto"
+
+
+async def test_cancelled_caller_stops_script(hass, mgr):
+    await mgr.async_save({"name": "c", "content": "sleep 30"})
+    task = asyncio.create_task(call(hass, "c"))
+    await asyncio.sleep(0.3)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    run = mgr.runs["c"][0]
+    await run.task
+    assert run.status == "stopped"
+
+
+async def test_big_output(hass, mgr):
+    await mgr.async_save({"name": "g", "content": "head -c 2000000 /dev/zero | tr '\\0' a; echo FIM"})
+    await call(hass, "g")
+    d = mgr.runs["g"][0].detail()
+    assert d["truncated"] and len(d["stdout"]) == 256 * 1024 and d["stdout"].endswith("FIM\n")
+
+
+async def test_import(hass, mgr):
+    with patch("homeassistant.config.async_hass_config_yaml", return_value=YAML):
+        assert await mgr.async_import(["ola", "volume"]) == ["ola", "volume"]
+        assert all(c["exists"] for c in await mgr.async_import_candidates())
+    assert (await call(hass, "ola"))["stdout"] == "OLA"
+    assert [f["name"] for f in mgr.scripts["volume"]["fields"]] == ["volume"]
+    assert (await call(hass, "volume", {"volume": "5; id"}))["stdout"] == "vol 5; id unknown"
+
+
+async def test_archive_versions_persist(hass, mgr, hass_storage):
+    await mgr.async_save({"name": "a", "content": "echo 1"})
+    await mgr.async_save({"name": "A2", "content": "echo 2"}, "a")
+    assert mgr.scripts["a"]["versions"][0]["content"] == "echo 1"
+    await mgr.async_archive("a", True)
+    assert not hass.services.has_service(D, "a")
+    await hass.async_block_till_done()
+    assert hass.states.get("button.shell_ui_a").state == "unavailable"
+    with pytest.raises(ServiceValidationError):
+        await mgr.async_save({"name": "a", "content": "x"})
+    entry = hass.config_entries.async_entries(D)[0]
+    assert hass_storage[D]["data"]["scripts"][0]["content"] == "echo 2"
+    await hass.config_entries.async_reload(entry.entry_id)
+    m2 = hass.data[D]
+    assert m2.scripts["a"]["archived"] and m2 is not mgr
+    await m2.async_archive("a", False)
+    assert (await call(hass, "a"))["stdout"] == "2"
+
+
+async def test_button(hass, mgr):
+    await mgr.async_save({"name": "p", "content": "echo oi"})
+    await hass.async_block_till_done()
+    await hass.services.async_call("button", "press", {"entity_id": "button.shell_ui_p"}, blocking=True)
+    await mgr.runs["p"][0].task
+    assert mgr.runs["p"][0].stdout.text() == "oi\n"
+
+
+async def test_websocket_admin_only(hass, mgr, hass_ws_client, hass_admin_user, hass_read_only_access_token):
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "shell_ui/save", "data": {"name": "w", "content": "echo w"}})
+    assert (await ws.receive_json())["success"]
+    await ws.send_json({"id": 2, "type": "shell_ui/save", "data": {"name": "w", "content": "echo w"}})
+    assert (await ws.receive_json())["error"]["code"] == "id_exists"
+    ro = await hass_ws_client(hass, hass_read_only_access_token)
+    for i, m in enumerate([{"type": "shell_ui/run", "script_id": "w"}, {"type": "shell_ui/subscribe"},
+                           {"type": "shell_ui/get", "script_id": "w"}], 1):
+        await ro.send_json({"id": i, **m})
+        assert (await ro.receive_json())["error"]["code"] == "unauthorized"
