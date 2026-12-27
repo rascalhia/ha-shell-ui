@@ -31,6 +31,7 @@ const PT = {
   deleteAsk: "Excluir {name} para sempre? O script, as versões anteriores, o histórico e o botão serão apagados. Não dá para desfazer.",
   recovered: "Rascunho não salvo recuperado.",
   syntaxTitle: "Erro de sintaxe", syntaxFix: "Corrigir", syntaxSave: "Salvar assim mesmo",
+  notify: "Notificar no Home Assistant se falhar", notifyHint: "A notificação mostra o final da saída a todos os usuários.",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -64,6 +65,7 @@ const EN = {
   deleteAsk: "Delete {name} forever? The script, its previous versions, its history and its button will be erased. This cannot be undone.",
   recovered: "Unsaved draft recovered.",
   syntaxTitle: "Syntax error", syntaxFix: "Fix it", syntaxSave: "Save anyway",
+  notify: "Notify in Home Assistant if it fails", notifyHint: "The notification shows the end of the output to every user.",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
@@ -396,9 +398,9 @@ class ShellUiPanel extends HTMLElement {
   _setScript(script) {
     this._script = script;
     const src = script || { name: "", description: "", icon: "mdi:console", interpreter: this._state?.interpreters.includes("bash") === false ? "sh" : "bash",
-      content: "", timeout: 60, fields: [], parallel: false, confirm: false };
-    const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm } = src;
-    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, fields: src.fields.map((f) => ({ ...f })) };
+      content: "", timeout: 60, fields: [], parallel: false, confirm: false, notify: false };
+    const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify } = src;
+    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, fields: src.fields.map((f) => ({ ...f })) };
     this._clean = JSON.stringify(this._draft);
   }
   async _open(id, tab = "script") {
@@ -496,7 +498,7 @@ class ShellUiPanel extends HTMLElement {
         h("div", { class: "two" },
           h("label", { class: "f" }, this.t("timeout"), h("input", { type: "number", min: "0", max: "86400", value: String(d.timeout), oninput: set("timeout", (e) => (e.target.value === "" ? -1 : Number(e.target.value))) })),
           h("label", { class: "f" }, this.t("icon"), h("input", { type: "text", ...raw, value: d.icon, oninput: set("icon") }))),
-        check("parallel"), check("confirm")),
+        check("parallel"), check("confirm"), check("notify"), h("p", { class: "hint" }, this.t("notifyHint"))),
       usage && h("section", {}, h("h2", {}, this.t("usage")), ...usage.map(([key, value]) => h("div", { class: "code" }, h("small", {}, this.t(key)), h("code", {}, value),
         h("button", { class: "ib", title: this.t("copy"), "aria-label": `${this.t("copy")} ${value}`, onclick: () => this._copy(value) }, icon("mdi:content-copy"))))),
       versions.length > 0 && h("section", {}, h("h2", {}, this.t("versions")), ...versions.map((v) => h("details", {},

@@ -212,3 +212,33 @@ async def test_check(hass, mgr, tmp_path, interpreter, good, bad):
     # Checking never runs the script
     assert interpreter == "command" or await mgr.async_check("bash", f"touch {tmp_path}/ran") is None
     assert not (tmp_path / "ran").exists()
+
+
+async def test_notify_on_failure(hass, mgr):
+    from homeassistant.components import persistent_notification as pn
+
+    def message(script_id):
+        return pn._async_get_or_create_notifications(hass).get(f"shell_ui_{script_id}", {}).get("message")
+
+    await mgr.async_save({"name": "n", "content": "echo '```oops' >&2; exit 3", "notify": True})
+    await mgr.async_save({"name": "quiet", "content": "exit 1"})
+    await mgr.async_save({"name": "slow", "content": "sleep 9", "timeout": 1, "notify": True})
+    await call(hass, "n")
+    await call(hass, "quiet")
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "slow")
+    assert message("n") == "Code 3\n\n````\n```oops\n````"
+    assert message("quiet") is None
+    assert message("slow") == "Timed out"
+    # The warning goes away once the script works again
+    await mgr.async_save({"name": "n", "content": "true", "notify": True}, "n")
+    await call(hass, "n")
+    assert message("n") is None
+
+
+async def test_loads_scripts_from_older_versions(hass, mgr):
+    await mgr.async_save({"name": "old", "content": "echo 1"})
+    del mgr.scripts["old"]["notify"]
+    await hass.config_entries.async_reload(hass.config_entries.async_entries(D)[0].entry_id)
+    assert hass.data[D].scripts["old"]["notify"] is False
+    assert (await call(hass, "old"))["stdout"] == "1"

@@ -15,6 +15,7 @@ import jinja2
 import jinja2.meta
 
 from homeassistant import config as conf_util
+from homeassistant.components import persistent_notification
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -37,6 +38,7 @@ from .const import (
     EVENT_FINISHED,
     INTERPRETERS,
     MAX_CONTENT,
+    MAX_NOTIFICATION,
     MAX_RUNS_PER_SCRIPT,
     MAX_TIMEOUT,
     MAX_VERSIONS,
@@ -107,7 +109,10 @@ class ShellUiManager:
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
-        self.scripts = {s["id"]: s for s in data.get("scripts", [])}
+        # Scripts saved before 0.3.0 do not have "notify"
+        self.scripts = {
+            s["id"]: {"notify": False, **s} for s in data.get("scripts", [])
+        }
 
         def _available() -> list[str]:
             return [i for i in INTERPRETERS if i == "command" or shutil.which(i)]
@@ -210,6 +215,7 @@ class ShellUiManager:
             "fields": _clean_fields(data.get("fields")),
             "parallel": bool(data.get("parallel")),
             "confirm": bool(data.get("confirm")),
+            "notify": bool(data.get("notify")),
             "archived": old["archived"] if old else False,
             "created_at": old["created_at"] if old else now,
             "updated_at": now,
@@ -436,6 +442,8 @@ class ShellUiManager:
             if script := self.scripts.get(run.script_id):
                 script["last_run"] = summary
                 self._store.async_delay_save(self._data, 10)
+                if script["notify"]:
+                    self._notify(script, run)
             if run.status in (runner.ERROR, runner.TIMEOUT):
                 # The output stays out of the log because it may contain passwords
                 _LOGGER.warning(
@@ -446,6 +454,32 @@ class ShellUiManager:
                 )
             self.hass.bus.async_fire(EVENT_FINISHED, summary)
             self._changed()
+
+    @callback
+    def _notify(self, script: dict[str, Any], run: runner.Run) -> None:
+        """Warn about a failure, and clear the warning once the script works."""
+        notification_id = f"{DOMAIN}_{script['id']}"
+        if run.status == runner.OK:
+            persistent_notification.async_dismiss(self.hass, notification_id)
+            return
+        if run.status not in (runner.ERROR, runner.TIMEOUT):
+            return
+        portuguese = self.hass.config.language.startswith("pt")
+        if run.status == runner.TIMEOUT:
+            reason = "Tempo esgotado" if portuguese else "Timed out"
+        else:
+            reason = f"{'Código' if portuguese else 'Code'} {run.returncode}"
+        output = (run.stderr.text().strip() or run.stdout.text().strip())[
+            -MAX_NOTIFICATION:
+        ]
+        # A fence longer than any run of backticks in the output
+        longest = max((len(x) for x in re.findall("`+", output)), default=0)
+        fence = "`" * max(3, longest + 1)
+        message = f"{reason}\n\n{fence}\n{output}\n{fence}" if output else reason
+        failed = "falhou" if portuguese else "failed"
+        persistent_notification.async_create(
+            self.hass, message, f"{script['name']} {failed}", notification_id
+        )
 
     def find_run(self, run_id: str) -> runner.Run:
         for runs in self.runs.values():
