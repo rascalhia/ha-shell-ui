@@ -36,6 +36,9 @@ from .const import (
     DEFAULT_TIMEOUT,
     DOMAIN,
     EVENT_FINISHED,
+    EXPORT_FORMAT,
+    EXPORT_KEYS,
+    EXPORT_VERSION,
     INTERPRETERS,
     MAX_CONTENT,
     MAX_NOTIFICATION,
@@ -176,7 +179,14 @@ class ShellUiManager:
         self, data: dict[str, Any], script_id: str | None = None
     ) -> dict[str, Any]:
         """Create (script_id=None) or update a script."""
-        old = self.get(script_id) if script_id else None
+        script = self._build(data, self.get(script_id) if script_id else None)
+        await self._commit([script])
+        return script
+
+    def _build(
+        self, data: dict[str, Any], old: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        """Validate the data and build the script, without storing it."""
         name = str(data.get("name") or "").strip()
         if not name:
             raise ShellUiError("name_required")
@@ -209,7 +219,7 @@ class ShellUiManager:
                     "saved_at": old["updated_at"],
                 }
             )
-        script = {
+        return {
             "id": new_id,
             "name": name,
             "description": str(data.get("description") or "").strip(),
@@ -227,13 +237,45 @@ class ShellUiManager:
             "last_run": old["last_run"] if old else None,
             "versions": versions[-MAX_VERSIONS:],
         }
-        self.scripts[new_id] = script
+
+    async def _commit(self, scripts: list[dict[str, Any]]) -> None:
+        """Store scripts that are already validated."""
+        new = [s["id"] for s in scripts if s["id"] not in self.scripts]
+        self.scripts.update({s["id"]: s for s in scripts})
         await self._store.async_save(self._data())
-        self._sync_service(script)
-        if old is None:
-            async_dispatcher_send(self.hass, SIGNAL_NEW_SCRIPT, new_id)
+        for script in scripts:
+            self._sync_service(script)
+        for script_id in new:
+            async_dispatcher_send(self.hass, SIGNAL_NEW_SCRIPT, script_id)
         self._changed()
-        return script
+
+    @callback
+    def export(self, ids: list[str]) -> dict[str, Any]:
+        """Scripts in a stable order, so that files compare well in Git."""
+        return {
+            "format": EXPORT_FORMAT,
+            "version": EXPORT_VERSION,
+            "scripts": [
+                {key: self.get(script_id)[key] for key in EXPORT_KEYS}
+                for script_id in sorted(ids)
+            ],
+        }
+
+    async def async_import_file(self, scripts: list[Any]) -> list[str]:
+        """Create or update scripts from an exported file, all or none."""
+        built: dict[str, dict[str, Any]] = {}
+        for data in scripts:
+            if not isinstance(data, dict) or not isinstance(data.get("id"), str):
+                raise ShellUiError("invalid_file")
+            script_id = data["id"]
+            if slugify(script_id) != script_id or script_id in built:
+                raise ShellUiError("invalid_file")
+            try:
+                built[script_id] = self._build(data, self.scripts.get(script_id))
+            except (AttributeError, TypeError) as err:
+                raise ShellUiError("invalid_file") from err
+        await self._commit(list(built.values()))
+        return list(built)
 
     async def async_bulk(self, ids: list[str], changes: dict[str, Any]) -> None:
         """Change the same options on several scripts."""

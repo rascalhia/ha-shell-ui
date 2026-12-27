@@ -256,3 +256,33 @@ async def test_bulk(hass, mgr):
         with pytest.raises(ServiceValidationError):
             await mgr.async_bulk(ids, changes)
     assert mgr.scripts["x"]["timeout"] == 1800 and mgr.scripts["x"]["confirm"]
+
+
+async def test_export_import_file(hass, mgr):
+    await mgr.async_save({"name": "b", "content": "echo 1", "timeout": 5, "fields": [{"name": "who", "default": "me"}]})
+    await mgr.async_save({"name": "a", "content": "echo a"})
+    data = mgr.export(["b", "a"])
+    assert [s["id"] for s in data["scripts"]] == ["a", "b"]
+    assert "last_run" not in data["scripts"][0] and "versions" not in data["scripts"][0]
+
+    await mgr.async_archive("a", True)
+    await mgr.async_delete("a")
+    await mgr.async_save({"name": "b", "content": "echo changed"}, "b")
+    await hass.async_block_till_done()
+    assert await mgr.async_import_file(data["scripts"]) == ["a", "b"]
+    await hass.async_block_till_done()
+    assert mgr.export(["a", "b"]) == data
+    assert mgr.scripts["b"]["versions"][-1]["content"] == "echo changed"
+    assert (await call(hass, "a"))["stdout"] == "a"
+    assert hass.states.get("button.shell_ui_a").state == "unknown"
+
+
+@pytest.mark.parametrize("bad", [
+    "text", {"name": "x"}, {"id": "../x", "name": "x", "content": "x"}, {"id": "new", "name": "x", "content": "x"},
+    {"id": "y", "name": "y", "content": ""}, {"id": "y", "name": "y", "content": "x", "fields": ["z"]},
+])
+async def test_import_file_is_all_or_none(hass, mgr, bad):
+    good = {"id": "new", "name": "New", "content": "echo 1"}
+    with pytest.raises(ServiceValidationError):
+        await mgr.async_import_file([good, bad])
+    assert not mgr.scripts

@@ -35,6 +35,8 @@ const PT = {
   more: "Mais opções", select: "Selecionar vários", selectAll: "Selecionar todos", selected: "selecionados", edit: "Editar",
   bulkTitle: "Editar {n} scripts", bulkOne: "Editar 1 script", keep: "Não mudar", yes: "Sim", no: "Não", bulkTimeout: "Deixe vazio para não mudar",
   apply: "Aplicar",
+  export: "Exportar", exportHint: "O arquivo inclui o conteúdo dos scripts. Se houver senhas neles, não publique.", download: "Baixar arquivo",
+  importFile: "Importar de arquivo", fileHint: "Os scripts são só salvos, nada é executado. Importe apenas arquivos em que você confia.", fileReplace: "substitui o atual, que fica nas versões anteriores se o conteúdo mudar",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -72,6 +74,8 @@ const EN = {
   more: "More options", select: "Select several", selectAll: "Select all", selected: "selected", edit: "Edit",
   bulkTitle: "Edit {n} scripts", bulkOne: "Edit 1 script", keep: "Do not change", yes: "Yes", no: "No", bulkTimeout: "Leave empty to keep the current one",
   apply: "Apply",
+  export: "Export", exportHint: "The file includes the content of the scripts. If they contain passwords, do not publish it.", download: "Download file",
+  importFile: "Import from file", fileHint: "Scripts are only saved, nothing runs. Import only files you trust.", fileReplace: "replaces the current one, which stays in the previous versions if the content changes",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
@@ -112,6 +116,7 @@ button:disabled { opacity:.45; cursor:default; }
 .ib:hover:not(:disabled) { background:color-mix(in srgb, currentColor 10%, transparent); }
 .btn { min-height:44px; padding:0 18px; border-radius:22px; font-weight:500; display:inline-flex; align-items:center;
   justify-content:center; gap:8px; border:1px solid var(--divider-color); white-space:nowrap; }
+a.btn { text-decoration:none; }
 .btn.main { background:var(--primary-color); color:var(--text-primary-color,#fff); border-color:transparent; }
 .btn.bad { color:var(--error-color); border-color:currentColor; }
 .btn ha-icon { --mdc-icon-size:20px; }
@@ -287,13 +292,13 @@ class ShellUiPanel extends HTMLElement {
         id_exists: "Já existe um script com este identificador, ativo ou arquivado", invalid_field: "Use só letras minúsculas, números e _ no parâmetro",
         duplicate_field: "Parâmetro repetido", already_running: "Este script já está em execução.", missing_field: "Preencha o parâmetro obrigatório",
         bad_quotes: "Aspas desbalanceadas no comando", run_not_found: "Essa execução não está mais no histórico.", not_loaded: "A integração não está carregada.",
-        not_found: "Este script não existe mais.", not_archived: "Arquive o script antes de excluir.", still_running: "Este script ainda está em execução. Interrompa antes de excluir." },
+        not_found: "Este script não existe mais.", invalid_file: "O arquivo não é uma exportação válida da Shell UI.", not_archived: "Arquive o script antes de excluir.", still_running: "Este script ainda está em execução. Interrompa antes de excluir." },
       en: { name_required: "Enter a name.", content_required: "The script is empty.", invalid_timeout: "The timeout must be between 0 and 86400 seconds.",
         content_invalid: "The script is over 100 KB or has invalid characters.", invalid_id: "The name needs letters or numbers.",
         id_exists: "A script with this identifier already exists, active or archived", invalid_field: "Use only lowercase letters, numbers and _ in the parameter",
         duplicate_field: "Repeated parameter", already_running: "This script is already running.", missing_field: "Fill in the required parameter",
         bad_quotes: "Unbalanced quotes in the command", run_not_found: "That run is no longer in the history.", not_loaded: "The integration is not loaded.",
-        not_found: "This script no longer exists.", not_archived: "Archive the script before deleting it.", still_running: "This script is still running. Stop it before deleting." },
+        not_found: "This script no longer exists.", invalid_file: "The file is not a valid Shell UI export.", not_archived: "Archive the script before deleting it.", still_running: "This script is still running. Stop it before deleting." },
     }[(this._hass.language || "").startsWith("pt") ? "pt" : "en"][err?.code];
     const detail = err?.message || "";
     if (!known) this._notify(`${this.t("failed")}: ${detail || err}`);
@@ -381,6 +386,8 @@ class ShellUiPanel extends HTMLElement {
     const choice = await this._dialog((done) => [
       this._state?.scripts.length > 0 && item(done, "select", "mdi:checkbox-multiple-marked-outline"),
       item(done, "import", "mdi:import"),
+      // The file picker only opens during the tap itself
+      h("button", { class: "item", onclick: () => { this._chooseFile(); done(); } }, icon("mdi:file-upload-outline"), this.t("importFile")),
       h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done() }, this.t("cancel")))].filter(Boolean));
     if (choice === "import") this._import();
     if (choice === "select") this._leave(() => { this._close(); this._pick(new Set()); });
@@ -402,7 +409,60 @@ class ShellUiPanel extends HTMLElement {
       h("span", {}, `${n} ${this.t("selected")}`),
       h("button", { class: "ib", title: this.t("selectAll"), "aria-label": this.t("selectAll"),
         onclick: () => this._pick(new Set(this._state.scripts.map((s) => s.id))) }, icon("mdi:select-all")),
+      h("button", { class: "ib", disabled: !n, title: this.t("export"), "aria-label": this.t("export"), onclick: () => this._export() }, icon("mdi:file-download-outline")),
       h("button", { class: "btn main", disabled: !n, onclick: () => this._bulk() }, this.t("edit")));
+  }
+  async _export() {
+    let text;
+    try {
+      text = `${JSON.stringify(await this._ws("export", { ids: [...this._picked] }), null, 2)}\n`;
+    } catch (err) {
+      return this._error(err);
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    await this._dialog((done) => [h("h2", {}, `${this.t("export")} (${this._picked.size})`), h("p", { class: "hint" }, this.t("exportHint")),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done() }, this.t("cancel")),
+        h("button", { class: "btn", onclick: () => { done(); this._copy(text); } }, this.t("copy")),
+        h("a", { class: "btn main", href: url, download: "shell_ui_scripts.json", onclick: () => setTimeout(() => done(), 0) }, this.t("download")))]);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  _chooseFile() {
+    const input = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: () => {
+      if (input.files[0]) this._importFile(input.files[0]);
+      input.remove();
+    } });
+    this.shadowRoot.append(input);
+    input.click();
+  }
+  async _importFile(file) {
+    let scripts;
+    try {
+      const data = JSON.parse(await file.text());
+      if (data.format !== "shell_ui" || data.version !== 1) throw new Error();
+      scripts = data.scripts;
+      if (!scripts.length || !scripts.every((s) => typeof s.id === "string")) throw new Error();
+    } catch {
+      return this._error({ code: "invalid_file" });
+    }
+    const exists = (s) => this._state.scripts.some((x) => x.id === s.id);
+    // Replacing is a choice: only new scripts start selected
+    const chosen = new Set(scripts.filter((s) => !exists(s)));
+    const go = await this._dialog((done) => [h("h2", {}, this.t("importFile")), h("p", { class: "hint" }, this.t("fileHint")),
+      ...scripts.map((s) => h("label", { class: "c" }, h("input", { type: "checkbox", checked: chosen.has(s),
+        onchange: (e) => chosen[e.target.checked ? "add" : "delete"](s) }),
+        h("span", { class: "cand" }, s.id, exists(s) && h("small", {}, this.t("fileReplace"))))),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(false) }, this.t("cancel")),
+        h("button", { class: "btn main", onclick: () => done(true) }, this.t("importGo")))]);
+    if (!go || !chosen.size) return;
+    this._leave(async () => {
+      this._close();
+      try {
+        await this._ws("import_file", { scripts: [...chosen] });
+        this._notify(this.t("saved"), true);
+      } catch (err) {
+        this._error(err);
+      }
+    });
   }
   async _bulk() {
     const ids = [...this._picked];

@@ -21,3 +21,19 @@ MAX_VERSIONS = 20
 KILL_GRACE = 3
 CHECK_TIMEOUT = 5
 MAX_NOTIFICATION = 800
+
+EXPORT_FORMAT = "shell_ui"
+EXPORT_VERSION = 1
+EXPORT_KEYS = (
+    "id",
+    "name",
+    "description",
+    "icon",
+    "interpreter",
+    "content",
+    "timeout",
+    "fields",
+    "parallel",
+    "confirm",
+    "notify",
+)
