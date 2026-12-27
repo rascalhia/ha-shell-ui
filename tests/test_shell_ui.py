@@ -163,3 +163,37 @@ async def test_action_descriptions(hass, mgr):
     d = (await async_get_all_descriptions(hass))[D]["disk_usage"]
     assert (d["name"], d["description"]) == ("Disk usage", "Show the disk")
     assert d["fields"]["folder"]["default"] == "/"
+
+
+async def test_delete_only_archived(hass, mgr, hass_storage):
+    await mgr.async_save({"name": "d", "content": "echo 1; sleep 30"})
+    await mgr.async_save({"name": "keep", "content": "echo 2"})
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError):
+        await mgr.async_delete("d")
+    run = mgr.async_start("d", {}, "panel")
+    await mgr.async_archive("d", True)
+    with pytest.raises(ServiceValidationError):
+        await mgr.async_delete("d")
+    run.stop_event.set()
+    await run.task
+    await mgr.async_delete("d")
+    await hass.async_block_till_done()
+    assert hass.states.get("button.shell_ui_d") is None
+    assert hass.states.get("button.shell_ui_keep") is not None
+    assert "d" not in mgr.runs and not hass.services.has_service(D, "d")
+    assert [s["id"] for s in hass_storage[D]["data"]["scripts"]] == ["keep"]
+    # The identifier is free again
+    await mgr.async_save({"name": "d", "content": "echo new"})
+    await hass.async_block_till_done()
+    assert hass.states.get("button.shell_ui_d").state == "unknown"
+    assert (await call(hass, "d"))["stdout"] == "new"
+
+
+async def test_delete_admin_only(hass, mgr, hass_ws_client, hass_read_only_access_token):
+    await mgr.async_save({"name": "w", "content": "echo w"})
+    await mgr.async_archive("w", True)
+    ro = await hass_ws_client(hass, hass_read_only_access_token)
+    await ro.send_json({"id": 1, "type": "shell_ui/delete", "script_id": "w"})
+    assert (await ro.receive_json())["error"]["code"] == "unauthorized"
+    assert "w" in mgr.scripts

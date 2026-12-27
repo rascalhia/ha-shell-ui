@@ -23,6 +23,7 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.service import async_set_service_schema
 from homeassistant.helpers.storage import Store
@@ -229,6 +230,21 @@ class ShellUiManager:
         script["archived"] = archived
         await self._store.async_save(self._data())
         self._sync_service(script)
+        self._changed()
+
+    async def async_delete(self, script_id: str) -> None:
+        """Delete an archived script for good, with its versions and runs."""
+        script = self.get(script_id)
+        if not script["archived"]:
+            raise ShellUiError("not_archived", script=script_id)
+        if any(r.status == runner.RUNNING for r in self.runs.get(script_id, ())):
+            raise ShellUiError("still_running", script=script_id)
+        del self.scripts[script_id]
+        self.runs.pop(script_id, None)
+        await self._store.async_save(self._data())
+        registry = er.async_get(self.hass)
+        if entity_id := registry.async_get_entity_id("button", DOMAIN, script_id):
+            registry.async_remove(entity_id)
         self._changed()
 
     # ------------------------------------------------------------ import

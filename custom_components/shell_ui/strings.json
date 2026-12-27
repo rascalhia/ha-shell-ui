@@ -61,6 +61,12 @@
     },
     "timeout": {
       "message": "The script {script} exceeded its timeout and was stopped."
+    },
+    "not_archived": {
+      "message": "Archive the script {script} before deleting it."
+    },
+    "still_running": {
+      "message": "The script {script} is still running."
     }
   }
 }

@@ -27,6 +27,8 @@ const PT = {
   runAsk: "Executar este script agora?",
   importTitle: "Importar do YAML", importNone: "Nenhum shell_command encontrado no YAML.",
   importHint: "Os comandos são copiados e o YAML não é alterado. Depois, troque shell_command.nome por shell_ui.nome nas automações.",
+  delete: "Excluir", deleted: "Excluído",
+  deleteAsk: "Excluir {name} para sempre? O script, as versões anteriores, o histórico e o botão serão apagados. Não dá para desfazer.",
   recovered: "Rascunho não salvo recuperado.",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
@@ -57,6 +59,8 @@ const EN = {
   runAsk: "Run this script now?",
   importTitle: "Import from YAML", importNone: "No shell_command found in the YAML.",
   importHint: "Commands are copied and the YAML is not changed. Then replace shell_command.name with shell_ui.name in your automations.",
+  delete: "Delete", deleted: "Deleted",
+  deleteAsk: "Delete {name} forever? The script, its previous versions, its history and its button will be erased. This cannot be undone.",
   recovered: "Unsaved draft recovered.",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
@@ -151,6 +155,7 @@ dialog { border:0; border-radius:20px; padding:22px; width:min(440px,calc(100vw 
 dialog::backdrop { background:rgba(0,0,0,.5); }
 dialog p { margin:0 0 14px; } dialog h2 { margin-bottom:10px; }
 .acts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:18px; }
+.acts.start { justify-content:flex-start; margin-top:0; }
 .cand { overflow-wrap:anywhere; min-width:0; } .cand small { display:block; color:var(--secondary-text-color); font-family:ui-monospace,monospace; }
 @media (max-width:869px) {
   .body { grid-template-columns:1fr; } .list { border:0; }
@@ -263,12 +268,14 @@ class ShellUiPanel extends HTMLElement {
         content_invalid: "O script passa de 100 KB ou tem caracteres inválidos.", invalid_id: "O nome precisa ter letras ou números.",
         id_exists: "Já existe um script com este identificador, ativo ou arquivado", invalid_field: "Use só letras minúsculas, números e _ no parâmetro",
         duplicate_field: "Parâmetro repetido", already_running: "Este script já está em execução.", missing_field: "Preencha o parâmetro obrigatório",
-        bad_quotes: "Aspas desbalanceadas no comando", run_not_found: "Essa execução não está mais no histórico.", not_loaded: "A integração não está carregada." },
+        bad_quotes: "Aspas desbalanceadas no comando", run_not_found: "Essa execução não está mais no histórico.", not_loaded: "A integração não está carregada.",
+        not_found: "Este script não existe mais.", not_archived: "Arquive o script antes de excluir.", still_running: "Este script ainda está em execução. Interrompa antes de excluir." },
       en: { name_required: "Enter a name.", content_required: "The script is empty.", invalid_timeout: "The timeout must be between 0 and 86400 seconds.",
         content_invalid: "The script is over 100 KB or has invalid characters.", invalid_id: "The name needs letters or numbers.",
         id_exists: "A script with this identifier already exists, active or archived", invalid_field: "Use only lowercase letters, numbers and _ in the parameter",
         duplicate_field: "Repeated parameter", already_running: "This script is already running.", missing_field: "Fill in the required parameter",
-        bad_quotes: "Unbalanced quotes in the command", run_not_found: "That run is no longer in the history.", not_loaded: "The integration is not loaded." },
+        bad_quotes: "Unbalanced quotes in the command", run_not_found: "That run is no longer in the history.", not_loaded: "The integration is not loaded.",
+        not_found: "This script no longer exists.", not_archived: "Archive the script before deleting it.", still_running: "This script is still running. Stop it before deleting." },
     }[(this._hass.language || "").startsWith("pt") ? "pt" : "en"][err?.code];
     const detail = err?.message || "";
     if (!known) this._notify(`${this.t("failed")}: ${detail || err}`);
@@ -496,8 +503,9 @@ class ShellUiPanel extends HTMLElement {
           d.content = v.content; d.interpreter = v.interpreter; this._renderEditor(); this._renderBar();
           this._scroll.scrollTop = 0; this._notify(this.t("versionLoaded"), true);
         } }, this.t("loadVersion"))))),
-      this._script && h("div", {}, h("button", { class: "btn", onclick: () => this._archive(!this._script.archived) },
-        this.t(this._script.archived ? "restore" : "archive")))));
+      this._script && h("div", { class: "acts start" }, h("button", { class: "btn", onclick: () => this._archive(!this._script.archived) },
+        this.t(this._script.archived ? "restore" : "archive")),
+      this._script.archived && h("button", { class: "btn bad", onclick: () => this._delete() }, this.t("delete")))));
   }
   _entity() {
     const reg = Object.values(this._hass.entities || {}).find((e) => e.platform === "shell_ui" && this._hass.states[e.entity_id] && e.entity_id === `button.shell_ui_${this._script.id}`);
@@ -518,6 +526,17 @@ class ShellUiPanel extends HTMLElement {
     } catch (err) {
       this._error(err);
       return false;
+    }
+  }
+  async _delete() {
+    const { id, name } = this._script;
+    if (!(await this._ask(this.t("deleteAsk").replace("{name}", () => `"${name}"`), this.t("delete"), true))) return;
+    try {
+      await this._ws("delete", { script_id: id });
+      if (this._sel === id) this._close();
+      this._notify(this.t("deleted"), true);
+    } catch (err) {
+      this._error(err);
     }
   }
   async _archive(archived) {
