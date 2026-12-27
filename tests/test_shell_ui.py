@@ -242,3 +242,17 @@ async def test_loads_scripts_from_older_versions(hass, mgr):
     await hass.config_entries.async_reload(hass.config_entries.async_entries(D)[0].entry_id)
     assert hass.data[D].scripts["old"]["notify"] is False
     assert (await call(hass, "old"))["stdout"] == "1"
+
+
+async def test_bulk(hass, mgr):
+    for name in "xyz":
+        await mgr.async_save({"name": name, "content": "echo 1", "confirm": True})
+    await mgr.async_bulk(["x", "y"], {"timeout": 1800, "notify": True, "content": "ignored"})
+    assert [mgr.scripts[i]["timeout"] for i in "xyz"] == [1800, 1800, 60]
+    assert mgr.scripts["x"]["notify"] and mgr.scripts["x"]["confirm"]
+    assert mgr.scripts["x"]["content"] == "echo 1"
+    # An error changes nothing
+    for ids, changes in ((["x", "nope"], {"timeout": 5}), (["x"], {"timeout": -1, "confirm": False})):
+        with pytest.raises(ServiceValidationError):
+            await mgr.async_bulk(ids, changes)
+    assert mgr.scripts["x"]["timeout"] == 1800 and mgr.scripts["x"]["confirm"]

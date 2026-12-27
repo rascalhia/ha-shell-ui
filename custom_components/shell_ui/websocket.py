@@ -94,6 +94,17 @@ async def ws_save(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
 
 @_command(
     {
+        vol.Required("type"): "shell_ui/bulk",
+        vol.Required("ids"): [str],
+        vol.Required("changes"): dict,
+    }
+)
+async def ws_bulk(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
+    await manager.async_bulk(msg["ids"], msg["changes"])
+
+
+@_command(
+    {
         vol.Required("type"): "shell_ui/check",
         vol.Required("interpreter"): str,
         vol.Required("content"): str,
@@ -156,6 +167,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_subscribe,
         ws_get,
         ws_save,
+        ws_bulk,
         ws_check,
         ws_archive,
         ws_delete,

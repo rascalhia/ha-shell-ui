@@ -75,6 +75,16 @@ def _env_value(value: Any) -> str:
     return str(value)
 
 
+def _clean_timeout(raw: Any) -> int:
+    try:
+        timeout = int(raw)
+    except (TypeError, ValueError) as err:
+        raise ShellUiError("invalid_timeout") from err
+    if not 0 <= timeout <= MAX_TIMEOUT:
+        raise ShellUiError("invalid_timeout")
+    return timeout
+
+
 def _clean_fields(raw: Any) -> list[dict[str, Any]]:
     fields: list[dict[str, Any]] = []
     for item in raw or []:
@@ -178,12 +188,7 @@ class ShellUiManager:
         interpreter = data.get("interpreter", "bash")
         if interpreter not in INTERPRETERS:
             raise ShellUiError("invalid_interpreter")
-        try:
-            timeout = int(data.get("timeout", DEFAULT_TIMEOUT))
-        except (TypeError, ValueError) as err:
-            raise ShellUiError("invalid_timeout") from err
-        if not 0 <= timeout <= MAX_TIMEOUT:
-            raise ShellUiError("invalid_timeout")
+        timeout = _clean_timeout(data.get("timeout", DEFAULT_TIMEOUT))
 
         if old is None:
             new_id = slugify(str(data.get("id") or name))
@@ -229,6 +234,23 @@ class ShellUiManager:
             async_dispatcher_send(self.hass, SIGNAL_NEW_SCRIPT, new_id)
         self._changed()
         return script
+
+    async def async_bulk(self, ids: list[str], changes: dict[str, Any]) -> None:
+        """Change the same options on several scripts."""
+        clean: dict[str, Any] = {
+            key: bool(changes[key])
+            for key in ("parallel", "confirm", "notify")
+            if key in changes
+        }
+        if "timeout" in changes:
+            clean["timeout"] = _clean_timeout(changes["timeout"])
+        # Look everything up first, so that an error changes nothing
+        scripts = [self.get(script_id) for script_id in ids]
+        now = dt_util.utcnow().isoformat()
+        for script in scripts:
+            script.update(clean, updated_at=now)
+        await self._store.async_save(self._data())
+        self._changed()
 
     async def async_check(self, interpreter: str, content: str) -> str | None:
         """Return the syntax error of a script, or None."""

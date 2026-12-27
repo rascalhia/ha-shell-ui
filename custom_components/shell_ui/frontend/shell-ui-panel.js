@@ -32,6 +32,9 @@ const PT = {
   recovered: "Rascunho não salvo recuperado.",
   syntaxTitle: "Erro de sintaxe", syntaxFix: "Corrigir", syntaxSave: "Salvar assim mesmo",
   notify: "Notificar no Home Assistant se falhar", notifyHint: "A notificação mostra o final da saída a todos os usuários.",
+  more: "Mais opções", select: "Selecionar vários", selectAll: "Selecionar todos", selected: "selecionados", edit: "Editar",
+  bulkTitle: "Editar {n} scripts", bulkOne: "Editar 1 script", keep: "Não mudar", yes: "Sim", no: "Não", bulkTimeout: "Deixe vazio para não mudar",
+  apply: "Aplicar",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -66,6 +69,9 @@ const EN = {
   recovered: "Unsaved draft recovered.",
   syntaxTitle: "Syntax error", syntaxFix: "Fix it", syntaxSave: "Save anyway",
   notify: "Notify in Home Assistant if it fails", notifyHint: "The notification shows the end of the output to every user.",
+  more: "More options", select: "Select several", selectAll: "Select all", selected: "selected", edit: "Edit",
+  bulkTitle: "Edit {n} scripts", bulkOne: "Edit 1 script", keep: "Do not change", yes: "Yes", no: "No", bulkTimeout: "Leave empty to keep the current one",
+  apply: "Apply",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
@@ -133,6 +139,12 @@ section { display:flex; flex-direction:column; gap:10px; }
 .st { font-size:13px; color:var(--secondary-text-color); }
 .st.running { color:var(--info-color,var(--primary-color)); }
 .st.error, .st.timeout { color:var(--error-color); }
+.pickrow { min-height:52px; padding:8px 12px; gap:14px; } .pickrow b { font-weight:500; overflow-wrap:anywhere; min-width:0; }
+.pickrow input { width:20px; height:20px; flex:none; accent-color:var(--primary-color); }
+.pick { position:sticky; bottom:0; display:flex; align-items:center; gap:4px; margin-top:12px; padding:6px; border-radius:16px;
+  background:var(--card-background-color); border:1px solid var(--divider-color); }
+.pick span { flex:1; min-width:0; } .pick .btn { padding:0 14px; }
+.item { width:100%; min-height:52px; display:flex; align-items:center; gap:14px; text-align:left; }
 .group { margin:18px 12px 4px; font-size:13px; color:var(--secondary-text-color); }
 .blank { padding:40px 16px; text-align:center; color:var(--secondary-text-color); display:flex; flex-direction:column; gap:14px; align-items:center; }
 .blank p { margin:0; max-width:36ch; }
@@ -184,6 +196,7 @@ class ShellUiPanel extends HTMLElement {
     this._detail = null;
     this._query = "";
     this._values = {};
+    this._picked = null; // Set of ids while selecting several
   }
 
   set hass(hass) {
@@ -234,18 +247,19 @@ class ShellUiPanel extends HTMLElement {
       onclick: () => this._leave(() => this._close()) }, icon("mdi:arrow-left"));
     this._title = h("h1", {}, "Shell UI");
     this._listEl = h("div", { class: "rows" });
+    this._pickEl = h("div", { class: "pick", hidden: true });
     this._detailEl = h("main", { class: "pane detail" });
     this._msg = h("div", { role: "status" });
     this._app = h("div", { class: "app", "data-view": "list" },
       h("header", {}, this._back, this._menu, this._title,
-        h("button", { class: "ib", title: this.t("import"), "aria-label": this.t("import"), onclick: () => this._import() }, icon("mdi:import")),
-        h("button", { class: "ib", title: this.t("new"), "aria-label": this.t("new"), onclick: () => this._leave(() => this._open("")) }, icon("mdi:plus"))),
+        h("button", { class: "ib", title: this.t("new"), "aria-label": this.t("new"), onclick: () => this._leave(() => this._open("")) }, icon("mdi:plus")),
+        h("button", { class: "ib", title: this.t("more"), "aria-label": this.t("more"), onclick: () => this._more() }, icon("mdi:dots-vertical"))),
       this._msg,
       h("div", { class: "body" },
         h("nav", { class: "pane list" },
           h("div", { class: "tools" }, h("input", { type: "search", placeholder: this.t("search"), "aria-label": this.t("search"),
             oninput: (e) => { this._query = e.target.value.toLowerCase(); this._renderList(); } })),
-          this._listEl),
+          this._listEl, this._pickEl),
         this._detailEl));
     this.shadowRoot.append(h("style", {}, CSS), this._app);
     this._renderDetail();
@@ -335,6 +349,9 @@ class ShellUiPanel extends HTMLElement {
       .filter((s) => `${s.name} ${s.id} ${s.description}`.toLowerCase().includes(this._query))
       .sort((a, b) => a.name.localeCompare(b.name));
     const row = (s) => {
+      if (this._picked) return h("label", { class: "row pickrow" },
+        h("input", { type: "checkbox", checked: this._picked.has(s.id), onchange: (e) => {
+          this._picked[e.target.checked ? "add" : "delete"](s.id); this._renderPick(); } }), h("b", {}, s.name));
       const active = runs.find((r) => r.script_id === s.id && r.status === "running");
       const last = active || s.last_run;
       return h("div", { class: `row ${s.id === this._sel ? "on" : ""}` },
@@ -357,6 +374,57 @@ class ShellUiPanel extends HTMLElement {
     this._listEl.replaceChildren(...live.map(row),
       ...(old.length ? [h("div", { class: "group" }, this.t("archivedList")), ...old.map(row)] : []),
       ...(match.length ? [] : [h("div", { class: "blank" }, this.t("noMatch"))]));
+  }
+
+  async _more() {
+    const item = (done, key, name) => h("button", { class: "item", onclick: () => done(key) }, icon(name), this.t(key));
+    const choice = await this._dialog((done) => [
+      this._state?.scripts.length > 0 && item(done, "select", "mdi:checkbox-multiple-marked-outline"),
+      item(done, "import", "mdi:import"),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done() }, this.t("cancel")))].filter(Boolean));
+    if (choice === "import") this._import();
+    if (choice === "select") this._leave(() => { this._close(); this._pick(new Set()); });
+  }
+
+  /* ----------------------------------------------------- selecting several */
+
+  _pick(ids) {
+    this._picked = ids;
+    this._renderPick();
+    this._renderList();
+  }
+  _renderPick() {
+    this._pickEl.hidden = !this._picked;
+    if (!this._picked) return;
+    const n = this._picked.size;
+    this._pickEl.replaceChildren(
+      h("button", { class: "ib", title: this.t("cancel"), "aria-label": this.t("cancel"), onclick: () => this._pick(null) }, icon("mdi:close")),
+      h("span", {}, `${n} ${this.t("selected")}`),
+      h("button", { class: "ib", title: this.t("selectAll"), "aria-label": this.t("selectAll"),
+        onclick: () => this._pick(new Set(this._state.scripts.map((s) => s.id))) }, icon("mdi:select-all")),
+      h("button", { class: "btn main", disabled: !n, onclick: () => this._bulk() }, this.t("edit")));
+  }
+  async _bulk() {
+    const ids = [...this._picked];
+    const changes = {};
+    const choice = (key) => h("label", { class: "f" }, this.t(key), h("select", { onchange: (e) => {
+      if (e.target.value) changes[key] = e.target.value === "yes"; else delete changes[key];
+    } }, h("option", { value: "" }, this.t("keep")), h("option", { value: "yes" }, this.t("yes")), h("option", { value: "no" }, this.t("no"))));
+    const go = await this._dialog((done) => [h("h2", {}, ids.length === 1 ? this.t("bulkOne") : this.t("bulkTitle").replace("{n}", ids.length)),
+      h("div", { class: "inner" },
+        h("label", { class: "f" }, this.t("timeout"), h("input", { type: "number", min: "0", max: "86400", placeholder: this.t("bulkTimeout"), oninput: (e) => {
+          if (e.target.value === "") delete changes.timeout; else changes.timeout = Number(e.target.value);
+        } })), choice("parallel"), choice("confirm"), choice("notify")),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(false) }, this.t("cancel")),
+        h("button", { class: "btn main", onclick: () => done(true) }, this.t("apply")))]);
+    if (!go || !Object.keys(changes).length) return;
+    try {
+      await this._ws("bulk", { ids, changes });
+      this._pick(null);
+      this._notify(this.t("saved"), true);
+    } catch (err) {
+      this._error(err);
+    }
   }
 
   /* --------------------------------------------------------------- detail */
@@ -410,6 +478,7 @@ class ShellUiPanel extends HTMLElement {
     } catch (err) {
       return this._error(err);
     }
+    if (this._picked) this._pick(null);
     this._sel = id;
     this._tab = tab;
     this._runId = this._detail = null;
