@@ -103,6 +103,11 @@ async def ws_archive(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
     await manager.async_archive(msg["script_id"], msg["archived"])
 
 
+@_command({vol.Required("type"): "shell_ui/delete", vol.Required("script_id"): str})
+async def ws_delete(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
+    await manager.async_delete(msg["script_id"])
+
+
 @_command(
     {
         vol.Required("type"): "shell_ui/run",
@@ -141,6 +146,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_get,
         ws_save,
         ws_archive,
+        ws_delete,
         ws_run,
         ws_output,
         ws_stop,

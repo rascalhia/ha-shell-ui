@@ -66,10 +66,14 @@ class ScriptButton(ButtonEntity):
         }
 
     async def async_added_to_hass(self) -> None:
+        @callback
+        def changed() -> None:
+            # A deleted script is gone before its entity finishes being removed
+            if self._script_id in self._manager.scripts:
+                self.async_write_ha_state()
+
         self.async_on_remove(
-            async_dispatcher_connect(
-                self.hass, SIGNAL_CHANGED, self.async_write_ha_state
-            )
+            async_dispatcher_connect(self.hass, SIGNAL_CHANGED, changed)
         )
 
     async def async_press(self) -> None:

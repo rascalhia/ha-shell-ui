@@ -61,6 +61,12 @@
     },
     "timeout": {
       "message": "O script {script} passou do tempo limite e foi interrompido."
+    },
+    "not_archived": {
+      "message": "Arquive o script {script} antes de excluir."
+    },
+    "still_running": {
+      "message": "O script {script} ainda está em execução."
     }
   }
 }
