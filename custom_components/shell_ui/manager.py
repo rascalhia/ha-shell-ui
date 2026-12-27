@@ -224,6 +224,23 @@ class ShellUiManager:
         self._changed()
         return script
 
+    async def async_check(self, interpreter: str, content: str) -> str | None:
+        """Return the syntax error of a script, or None."""
+        if interpreter not in INTERPRETERS:
+            raise ShellUiError("invalid_interpreter")
+        content = content.replace("\r\n", "\n")
+        if len(content.encode()) > MAX_CONTENT or "\0" in content:
+            raise ShellUiError("content_invalid")
+        if interpreter != "command":
+            return await runner.check(interpreter, content)
+        try:
+            Template(content, self.hass).ensure_valid()
+            if not any(mark in content for mark in _TEMPLATE_MARKS):
+                runner.build_argv(interpreter, content)
+        except (HomeAssistantError, ValueError) as err:
+            return str(err)
+        return None
+
     async def async_archive(self, script_id: str, archived: bool) -> None:
         """Archive or restore. Nothing is deleted."""
         script = self.get(script_id)

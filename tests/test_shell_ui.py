@@ -197,3 +197,18 @@ async def test_delete_admin_only(hass, mgr, hass_ws_client, hass_read_only_acces
     await ro.send_json({"id": 1, "type": "shell_ui/delete", "script_id": "w"})
     assert (await ro.receive_json())["error"]["code"] == "unauthorized"
     assert "w" in mgr.scripts
+
+
+@pytest.mark.parametrize(("interpreter", "good", "bad"), [
+    ("bash", "for i in 1 2; do\n echo $i\ndone", "if true; then\n echo 1"),
+    ("sh", "echo ok", "echo $(("),
+    ("python3", "print(1)", "def x(:\n  pass"),
+    ("command", "echo {{ states('sun.sun') }}", "echo {{ x "),
+    ("command", "echo 'a b'", "echo 'a b"),
+])
+async def test_check(hass, mgr, tmp_path, interpreter, good, bad):
+    assert await mgr.async_check(interpreter, good) is None
+    assert await mgr.async_check(interpreter, bad)
+    # Checking never runs the script
+    assert interpreter == "command" or await mgr.async_check("bash", f"touch {tmp_path}/ran") is None
+    assert not (tmp_path / "ran").exists()

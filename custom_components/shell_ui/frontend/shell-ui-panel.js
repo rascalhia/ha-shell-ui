@@ -30,6 +30,7 @@ const PT = {
   delete: "Excluir", deleted: "Excluído",
   deleteAsk: "Excluir {name} para sempre? O script, as versões anteriores, o histórico e o botão serão apagados. Não dá para desfazer.",
   recovered: "Rascunho não salvo recuperado.",
+  syntaxTitle: "Erro de sintaxe", syntaxFix: "Corrigir", syntaxSave: "Salvar assim mesmo",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -62,6 +63,7 @@ const EN = {
   delete: "Delete", deleted: "Deleted",
   deleteAsk: "Delete {name} forever? The script, its previous versions, its history and its button will be erased. This cannot be undone.",
   recovered: "Unsaved draft recovered.",
+  syntaxTitle: "Syntax error", syntaxFix: "Fix it", syntaxSave: "Save anyway",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
@@ -512,8 +514,19 @@ class ShellUiPanel extends HTMLElement {
     return reg?.entity_id || `button.shell_ui_${this._script.id}`;
   }
 
+  /** Offers to fix a syntax error first. Returns whether to go on saving. */
+  async _syntaxOk() {
+    const { interpreter, content } = this._draft;
+    if (this._script && this._script.content === content && this._script.interpreter === interpreter) return true;
+    const error = await this._ws("check", { interpreter, content });
+    if (!error) return true;
+    return this._dialog((done) => [h("h2", {}, this.t("syntaxTitle")), h("pre", { class: "err", tabIndex: 0 }, error),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(true) }, this.t("syntaxSave")),
+        h("button", { class: "btn main", onclick: () => done(false) }, this.t("syntaxFix")))]);
+  }
   async _save() {
     try {
+      if (!(await this._syntaxOk())) return false;
       const script = await this._ws("save", { data: this._draft, ...(this._sel ? { script_id: this._sel } : {}) });
       const top = this._scroll.scrollTop;
       this._sel = script.id;
