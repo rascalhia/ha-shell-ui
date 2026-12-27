@@ -36,7 +36,7 @@ const PT = {
   bulkTitle: "Editar {n} scripts", bulkOne: "Editar 1 script", keep: "Não mudar", yes: "Sim", no: "Não", bulkTimeout: "Deixe vazio para não mudar",
   apply: "Aplicar",
   export: "Exportar", exportHint: "O arquivo inclui o conteúdo dos scripts. Se houver senhas neles, não publique.", download: "Baixar arquivo",
-  importFile: "Importar de arquivo", fileHint: "Os scripts são só salvos, nada é executado. Importe apenas arquivos em que você confia.", fileReplace: "substitui o atual, que fica nas versões anteriores se o conteúdo mudar",
+  importFile: "Importar de arquivo", fileHint: "Os scripts são só salvos, nada é executado. Importe apenas arquivos em que você confia. Ao substituir um script, o conteúdo anterior fica nas versões dele.", fileReplace: "já existe, será substituído se marcado",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -75,7 +75,7 @@ const EN = {
   bulkTitle: "Edit {n} scripts", bulkOne: "Edit 1 script", keep: "Do not change", yes: "Yes", no: "No", bulkTimeout: "Leave empty to keep the current one",
   apply: "Apply",
   export: "Export", exportHint: "The file includes the content of the scripts. If they contain passwords, do not publish it.", download: "Download file",
-  importFile: "Import from file", fileHint: "Scripts are only saved, nothing runs. Import only files you trust.", fileReplace: "replaces the current one, which stays in the previous versions if the content changes",
+  importFile: "Import from file", fileHint: "Scripts are only saved, nothing runs. Import only files you trust. When a script is replaced, its previous content stays in its versions.", fileReplace: "already exists, replaced if selected",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
@@ -165,6 +165,7 @@ section { display:flex; flex-direction:column; gap:10px; }
 pre { margin:0; padding:12px; border-radius:8px; background:var(--card-background-color); border:1px solid var(--divider-color);
   font-family:var(--ha-font-family-code,ui-monospace,monospace); font-size:13px; line-height:1.5; white-space:pre;
   max-height:60vh; overflow:auto; }
+pre.wrap { white-space:pre-wrap; overflow-wrap:anywhere; }
 pre.err { border-color:var(--error-color); }
 .run { width:100%; min-height:48px; padding:8px 0; display:flex; align-items:center; gap:10px; text-align:left;
   border-top:1px solid var(--divider-color); }
@@ -651,7 +652,7 @@ class ShellUiPanel extends HTMLElement {
     if (this._script && this._script.content === content && this._script.interpreter === interpreter) return true;
     const error = await this._ws("check", { interpreter, content });
     if (!error) return true;
-    return this._dialog((done) => [h("h2", {}, this.t("syntaxTitle")), h("pre", { class: "err", tabIndex: 0 }, error),
+    return this._dialog((done) => [h("h2", {}, this.t("syntaxTitle")), h("pre", { class: "err wrap", tabIndex: 0 }, error),
       h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(true) }, this.t("syntaxSave")),
         h("button", { class: "btn main", onclick: () => done(false) }, this.t("syntaxFix")))]);
   }
