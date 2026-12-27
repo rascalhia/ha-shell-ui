@@ -67,6 +67,9 @@
     },
     "still_running": {
       "message": "O script {script} ainda está em execução."
+    },
+    "invalid_file": {
+      "message": "O arquivo não é uma exportação válida da Shell UI."
     }
   }
 }

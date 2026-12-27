@@ -1,8 +1,14 @@
-# Shell UI
+# <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/custom_components/shell_ui/brand/icon.png" alt="" width="40"> Shell UI
 
 Create, edit, run and maintain shell scripts from the Home Assistant UI, without touching `configuration.yaml`.
 
-> **In testing (0.2.0).** The automated tests pass on Home Assistant 2026.2.3 and 2026.10.4. Running, stopping, SSH and actions have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
+> **In testing (0.3.0).** The automated tests pass on Home Assistant 2026.2.3 and 2026.10.4. Running, stopping, SSH and actions have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
+
+<img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/desktop.png" alt="Shell UI on a desktop: the list of scripts next to the editor" width="800">
+
+| Scripts | Editor | Output |
+| --- | --- | --- |
+| <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/list.png" alt="List of scripts with the result of the last run" width="240"> | <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/editor.png" alt="Script editor on a phone" width="240"> | <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/run.png" alt="Output of a run and the run history" width="240"> |
 
 ## Install
 
@@ -48,6 +54,26 @@ The import button copies your existing `shell_command` entries and does not chan
 3. Only then remove the entries from YAML.
 
 `!secret` values used in a command are copied already resolved.
+
+## Manage several scripts
+
+Open the menu (three dots) and choose **Select several**:
+
+- **Edit** changes the timeout, simultaneous runs, confirmation or failure notification of all selected scripts.
+- **Export** saves the selected scripts to a JSON file, to keep in Git or take to another installation. Use **Import from file** in the same menu to bring it back. Importing over an existing script is optional, and its previous content stays in the versions.
+
+| Select | Edit |
+| --- | --- |
+| <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/select.png" alt="Three scripts selected, with buttons to export and edit" width="240"> | <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/bulk.png" alt="Dialog that edits three scripts at once" width="240"> |
+
+The file includes the content of the scripts, so do not publish it if they contain passwords. It does not include previous versions or run history.
+
+## Catching errors
+
+- **When saving**, the panel checks the syntax of the script without running it. You can fix the error or save anyway.
+- **When running**, turn on **Notify in Home Assistant if it fails** to get a notification with the end of the output. It goes away once the script works again. Every Home Assistant user can see it, so avoid it in scripts that print passwords.
+
+<img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/syntax.png" alt="Syntax error shown before saving" width="240">
 
 ## Good to know
 

@@ -15,7 +15,7 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
-from .const import KILL_GRACE, MAX_OUTPUT
+from .const import CHECK_TIMEOUT, KILL_GRACE, MAX_OUTPUT
 
 RUNNING = "running"
 OK = "ok"
@@ -87,6 +87,36 @@ def build_argv(interpreter: str, content: str) -> list[str]:
     if interpreter == "command":
         return shlex.split(content)
     return [interpreter, "-c", content]
+
+
+async def check(interpreter: str, content: str) -> str | None:
+    """Check the syntax without running anything. Return the error, if any."""
+    if interpreter == "python3":
+        argv = ["python3", "-c", "import sys; compile(sys.stdin.read(), 'script', 'exec')"]
+    else:
+        argv = [interpreter, "-n"]
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *argv,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except OSError:
+        return None  # the interpreter is missing, so there is nothing to check with
+    try:
+        async with asyncio.timeout(CHECK_TIMEOUT):
+            _, stderr = await process.communicate(content.encode())
+    except TimeoutError:
+        with suppress(ProcessLookupError):
+            process.kill()
+        return None
+    if process.returncode == 0:
+        return None
+    lines = stderr.decode("utf-8", errors="replace").strip().splitlines()
+    # The first lines of a Python traceback only show the checker itself
+    start = next((i for i, x in enumerate(lines) if '"script"' in x), 0)
+    return "\n".join(lines[start:])[:2000] or f"{interpreter} -n: {process.returncode}"
 
 
 async def _read(stream: asyncio.StreamReader, output: Output) -> None:

@@ -15,6 +15,7 @@ import jinja2
 import jinja2.meta
 
 from homeassistant import config as conf_util
+from homeassistant.components import persistent_notification
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -35,8 +36,12 @@ from .const import (
     DEFAULT_TIMEOUT,
     DOMAIN,
     EVENT_FINISHED,
+    EXPORT_FORMAT,
+    EXPORT_KEYS,
+    EXPORT_VERSION,
     INTERPRETERS,
     MAX_CONTENT,
+    MAX_NOTIFICATION,
     MAX_RUNS_PER_SCRIPT,
     MAX_TIMEOUT,
     MAX_VERSIONS,
@@ -73,6 +78,16 @@ def _env_value(value: Any) -> str:
     return str(value)
 
 
+def _clean_timeout(raw: Any) -> int:
+    try:
+        timeout = int(raw)
+    except (TypeError, ValueError) as err:
+        raise ShellUiError("invalid_timeout") from err
+    if not 0 <= timeout <= MAX_TIMEOUT:
+        raise ShellUiError("invalid_timeout")
+    return timeout
+
+
 def _clean_fields(raw: Any) -> list[dict[str, Any]]:
     fields: list[dict[str, Any]] = []
     for item in raw or []:
@@ -107,7 +122,10 @@ class ShellUiManager:
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
-        self.scripts = {s["id"]: s for s in data.get("scripts", [])}
+        # Scripts saved before 0.3.0 do not have "notify"
+        self.scripts = {
+            s["id"]: {"notify": False, **s} for s in data.get("scripts", [])
+        }
 
         def _available() -> list[str]:
             return [i for i in INTERPRETERS if i == "command" or shutil.which(i)]
@@ -161,7 +179,14 @@ class ShellUiManager:
         self, data: dict[str, Any], script_id: str | None = None
     ) -> dict[str, Any]:
         """Create (script_id=None) or update a script."""
-        old = self.get(script_id) if script_id else None
+        script = self._build(data, self.get(script_id) if script_id else None)
+        await self._commit([script])
+        return script
+
+    def _build(
+        self, data: dict[str, Any], old: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        """Validate the data and build the script, without storing it."""
         name = str(data.get("name") or "").strip()
         if not name:
             raise ShellUiError("name_required")
@@ -173,12 +198,7 @@ class ShellUiManager:
         interpreter = data.get("interpreter", "bash")
         if interpreter not in INTERPRETERS:
             raise ShellUiError("invalid_interpreter")
-        try:
-            timeout = int(data.get("timeout", DEFAULT_TIMEOUT))
-        except (TypeError, ValueError) as err:
-            raise ShellUiError("invalid_timeout") from err
-        if not 0 <= timeout <= MAX_TIMEOUT:
-            raise ShellUiError("invalid_timeout")
+        timeout = _clean_timeout(data.get("timeout", DEFAULT_TIMEOUT))
 
         if old is None:
             new_id = slugify(str(data.get("id") or name))
@@ -199,7 +219,7 @@ class ShellUiManager:
                     "saved_at": old["updated_at"],
                 }
             )
-        script = {
+        return {
             "id": new_id,
             "name": name,
             "description": str(data.get("description") or "").strip(),
@@ -210,19 +230,86 @@ class ShellUiManager:
             "fields": _clean_fields(data.get("fields")),
             "parallel": bool(data.get("parallel")),
             "confirm": bool(data.get("confirm")),
+            "notify": bool(data.get("notify")),
             "archived": old["archived"] if old else False,
             "created_at": old["created_at"] if old else now,
             "updated_at": now,
             "last_run": old["last_run"] if old else None,
             "versions": versions[-MAX_VERSIONS:],
         }
-        self.scripts[new_id] = script
+
+    async def _commit(self, scripts: list[dict[str, Any]]) -> None:
+        """Store scripts that are already validated."""
+        new = [s["id"] for s in scripts if s["id"] not in self.scripts]
+        self.scripts.update({s["id"]: s for s in scripts})
         await self._store.async_save(self._data())
-        self._sync_service(script)
-        if old is None:
-            async_dispatcher_send(self.hass, SIGNAL_NEW_SCRIPT, new_id)
+        for script in scripts:
+            self._sync_service(script)
+        for script_id in new:
+            async_dispatcher_send(self.hass, SIGNAL_NEW_SCRIPT, script_id)
         self._changed()
-        return script
+
+    @callback
+    def export(self, ids: list[str]) -> dict[str, Any]:
+        """Scripts in a stable order, so that files compare well in Git."""
+        return {
+            "format": EXPORT_FORMAT,
+            "version": EXPORT_VERSION,
+            "scripts": [
+                {key: self.get(script_id)[key] for key in EXPORT_KEYS}
+                for script_id in sorted(ids)
+            ],
+        }
+
+    async def async_import_file(self, scripts: list[Any]) -> list[str]:
+        """Create or update scripts from an exported file, all or none."""
+        built: dict[str, dict[str, Any]] = {}
+        for data in scripts:
+            if not isinstance(data, dict) or not isinstance(data.get("id"), str):
+                raise ShellUiError("invalid_file")
+            script_id = data["id"]
+            if slugify(script_id) != script_id or script_id in built:
+                raise ShellUiError("invalid_file")
+            try:
+                built[script_id] = self._build(data, self.scripts.get(script_id))
+            except (AttributeError, TypeError) as err:
+                raise ShellUiError("invalid_file") from err
+        await self._commit(list(built.values()))
+        return list(built)
+
+    async def async_bulk(self, ids: list[str], changes: dict[str, Any]) -> None:
+        """Change the same options on several scripts."""
+        clean: dict[str, Any] = {
+            key: bool(changes[key])
+            for key in ("parallel", "confirm", "notify")
+            if key in changes
+        }
+        if "timeout" in changes:
+            clean["timeout"] = _clean_timeout(changes["timeout"])
+        # Look everything up first, so that an error changes nothing
+        scripts = [self.get(script_id) for script_id in ids]
+        now = dt_util.utcnow().isoformat()
+        for script in scripts:
+            script.update(clean, updated_at=now)
+        await self._store.async_save(self._data())
+        self._changed()
+
+    async def async_check(self, interpreter: str, content: str) -> str | None:
+        """Return the syntax error of a script, or None."""
+        if interpreter not in INTERPRETERS:
+            raise ShellUiError("invalid_interpreter")
+        content = content.replace("\r\n", "\n")
+        if len(content.encode()) > MAX_CONTENT or "\0" in content:
+            raise ShellUiError("content_invalid")
+        if interpreter != "command":
+            return await runner.check(interpreter, content)
+        try:
+            Template(content, self.hass).ensure_valid()
+            if not any(mark in content for mark in _TEMPLATE_MARKS):
+                runner.build_argv(interpreter, content)
+        except (HomeAssistantError, ValueError) as err:
+            return str(err)
+        return None
 
     async def async_archive(self, script_id: str, archived: bool) -> None:
         """Archive or restore. Nothing is deleted."""
@@ -419,6 +506,8 @@ class ShellUiManager:
             if script := self.scripts.get(run.script_id):
                 script["last_run"] = summary
                 self._store.async_delay_save(self._data, 10)
+                if script["notify"]:
+                    self._notify(script, run)
             if run.status in (runner.ERROR, runner.TIMEOUT):
                 # The output stays out of the log because it may contain passwords
                 _LOGGER.warning(
@@ -429,6 +518,32 @@ class ShellUiManager:
                 )
             self.hass.bus.async_fire(EVENT_FINISHED, summary)
             self._changed()
+
+    @callback
+    def _notify(self, script: dict[str, Any], run: runner.Run) -> None:
+        """Warn about a failure, and clear the warning once the script works."""
+        notification_id = f"{DOMAIN}_{script['id']}"
+        if run.status == runner.OK:
+            persistent_notification.async_dismiss(self.hass, notification_id)
+            return
+        if run.status not in (runner.ERROR, runner.TIMEOUT):
+            return
+        portuguese = self.hass.config.language.startswith("pt")
+        if run.status == runner.TIMEOUT:
+            reason = "Tempo esgotado" if portuguese else "Timed out"
+        else:
+            reason = f"{'Código' if portuguese else 'Code'} {run.returncode}"
+        output = (run.stderr.text().strip() or run.stdout.text().strip())[
+            -MAX_NOTIFICATION:
+        ]
+        # A fence longer than any run of backticks in the output
+        longest = max((len(x) for x in re.findall("`+", output)), default=0)
+        fence = "`" * max(3, longest + 1)
+        message = f"{reason}\n\n{fence}\n{output}\n{fence}" if output else reason
+        failed = "falhou" if portuguese else "failed"
+        persistent_notification.async_create(
+            self.hass, message, f"{script['name']} {failed}", notification_id
+        )
 
     def find_run(self, run_id: str) -> runner.Run:
         for runs in self.runs.values():

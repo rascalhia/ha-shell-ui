@@ -30,6 +30,13 @@ const PT = {
   delete: "Excluir", deleted: "Excluído",
   deleteAsk: "Excluir {name} para sempre? O script, as versões anteriores, o histórico e o botão serão apagados. Não dá para desfazer.",
   recovered: "Rascunho não salvo recuperado.",
+  syntaxTitle: "Erro de sintaxe", syntaxFix: "Corrigir", syntaxSave: "Salvar assim mesmo",
+  notify: "Notificar no Home Assistant se falhar", notifyHint: "A notificação mostra o final da saída a todos os usuários.",
+  more: "Mais opções", select: "Selecionar vários", selectAll: "Selecionar todos", selected: "selecionados", edit: "Editar",
+  bulkTitle: "Editar {n} scripts", bulkOne: "Editar 1 script", keep: "Não mudar", yes: "Sim", no: "Não", bulkTimeout: "Deixe vazio para não mudar",
+  apply: "Aplicar",
+  export: "Exportar", exportHint: "O arquivo inclui o conteúdo dos scripts. Se houver senhas neles, não publique.", download: "Baixar arquivo",
+  importFile: "Importar de arquivo", fileHint: "Os scripts são só salvos, nada é executado. Importe apenas arquivos em que você confia. Ao substituir um script, o conteúdo anterior fica nas versões dele.", fileReplace: "já existe, será substituído se marcado",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -62,6 +69,13 @@ const EN = {
   delete: "Delete", deleted: "Deleted",
   deleteAsk: "Delete {name} forever? The script, its previous versions, its history and its button will be erased. This cannot be undone.",
   recovered: "Unsaved draft recovered.",
+  syntaxTitle: "Syntax error", syntaxFix: "Fix it", syntaxSave: "Save anyway",
+  notify: "Notify in Home Assistant if it fails", notifyHint: "The notification shows the end of the output to every user.",
+  more: "More options", select: "Select several", selectAll: "Select all", selected: "selected", edit: "Edit",
+  bulkTitle: "Edit {n} scripts", bulkOne: "Edit 1 script", keep: "Do not change", yes: "Yes", no: "No", bulkTimeout: "Leave empty to keep the current one",
+  apply: "Apply",
+  export: "Export", exportHint: "The file includes the content of the scripts. If they contain passwords, do not publish it.", download: "Download file",
+  importFile: "Import from file", fileHint: "Scripts are only saved, nothing runs. Import only files you trust. When a script is replaced, its previous content stays in its versions.", fileReplace: "already exists, replaced if selected",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
@@ -102,6 +116,7 @@ button:disabled { opacity:.45; cursor:default; }
 .ib:hover:not(:disabled) { background:color-mix(in srgb, currentColor 10%, transparent); }
 .btn { min-height:44px; padding:0 18px; border-radius:22px; font-weight:500; display:inline-flex; align-items:center;
   justify-content:center; gap:8px; border:1px solid var(--divider-color); white-space:nowrap; }
+a.btn { text-decoration:none; }
 .btn.main { background:var(--primary-color); color:var(--text-primary-color,#fff); border-color:transparent; }
 .btn.bad { color:var(--error-color); border-color:currentColor; }
 .btn ha-icon { --mdc-icon-size:20px; }
@@ -129,6 +144,12 @@ section { display:flex; flex-direction:column; gap:10px; }
 .st { font-size:13px; color:var(--secondary-text-color); }
 .st.running { color:var(--info-color,var(--primary-color)); }
 .st.error, .st.timeout { color:var(--error-color); }
+.pickrow { min-height:52px; padding:8px 12px; gap:14px; } .pickrow b { font-weight:500; overflow-wrap:anywhere; min-width:0; }
+.pickrow input { width:20px; height:20px; flex:none; accent-color:var(--primary-color); }
+.pick { position:sticky; bottom:0; display:flex; align-items:center; gap:4px; margin-top:12px; padding:6px; border-radius:16px;
+  background:var(--card-background-color); border:1px solid var(--divider-color); }
+.pick span { flex:1; min-width:0; } .pick .btn { padding:0 14px; }
+.item { width:100%; min-height:52px; display:flex; align-items:center; gap:14px; text-align:left; }
 .group { margin:18px 12px 4px; font-size:13px; color:var(--secondary-text-color); }
 .blank { padding:40px 16px; text-align:center; color:var(--secondary-text-color); display:flex; flex-direction:column; gap:14px; align-items:center; }
 .blank p { margin:0; max-width:36ch; }
@@ -144,6 +165,7 @@ section { display:flex; flex-direction:column; gap:10px; }
 pre { margin:0; padding:12px; border-radius:8px; background:var(--card-background-color); border:1px solid var(--divider-color);
   font-family:var(--ha-font-family-code,ui-monospace,monospace); font-size:13px; line-height:1.5; white-space:pre;
   max-height:60vh; overflow:auto; }
+pre.wrap { white-space:pre-wrap; overflow-wrap:anywhere; }
 pre.err { border-color:var(--error-color); }
 .run { width:100%; min-height:48px; padding:8px 0; display:flex; align-items:center; gap:10px; text-align:left;
   border-top:1px solid var(--divider-color); }
@@ -180,6 +202,7 @@ class ShellUiPanel extends HTMLElement {
     this._detail = null;
     this._query = "";
     this._values = {};
+    this._picked = null; // Set of ids while selecting several
   }
 
   set hass(hass) {
@@ -230,18 +253,19 @@ class ShellUiPanel extends HTMLElement {
       onclick: () => this._leave(() => this._close()) }, icon("mdi:arrow-left"));
     this._title = h("h1", {}, "Shell UI");
     this._listEl = h("div", { class: "rows" });
+    this._pickEl = h("div", { class: "pick", hidden: true });
     this._detailEl = h("main", { class: "pane detail" });
     this._msg = h("div", { role: "status" });
     this._app = h("div", { class: "app", "data-view": "list" },
       h("header", {}, this._back, this._menu, this._title,
-        h("button", { class: "ib", title: this.t("import"), "aria-label": this.t("import"), onclick: () => this._import() }, icon("mdi:import")),
-        h("button", { class: "ib", title: this.t("new"), "aria-label": this.t("new"), onclick: () => this._leave(() => this._open("")) }, icon("mdi:plus"))),
+        h("button", { class: "ib", title: this.t("new"), "aria-label": this.t("new"), onclick: () => this._leave(() => this._open("")) }, icon("mdi:plus")),
+        h("button", { class: "ib", title: this.t("more"), "aria-label": this.t("more"), onclick: () => this._more() }, icon("mdi:dots-vertical"))),
       this._msg,
       h("div", { class: "body" },
         h("nav", { class: "pane list" },
           h("div", { class: "tools" }, h("input", { type: "search", placeholder: this.t("search"), "aria-label": this.t("search"),
             oninput: (e) => { this._query = e.target.value.toLowerCase(); this._renderList(); } })),
-          this._listEl),
+          this._listEl, this._pickEl),
         this._detailEl));
     this.shadowRoot.append(h("style", {}, CSS), this._app);
     this._renderDetail();
@@ -269,13 +293,13 @@ class ShellUiPanel extends HTMLElement {
         id_exists: "Já existe um script com este identificador, ativo ou arquivado", invalid_field: "Use só letras minúsculas, números e _ no parâmetro",
         duplicate_field: "Parâmetro repetido", already_running: "Este script já está em execução.", missing_field: "Preencha o parâmetro obrigatório",
         bad_quotes: "Aspas desbalanceadas no comando", run_not_found: "Essa execução não está mais no histórico.", not_loaded: "A integração não está carregada.",
-        not_found: "Este script não existe mais.", not_archived: "Arquive o script antes de excluir.", still_running: "Este script ainda está em execução. Interrompa antes de excluir." },
+        not_found: "Este script não existe mais.", invalid_file: "O arquivo não é uma exportação válida da Shell UI.", not_archived: "Arquive o script antes de excluir.", still_running: "Este script ainda está em execução. Interrompa antes de excluir." },
       en: { name_required: "Enter a name.", content_required: "The script is empty.", invalid_timeout: "The timeout must be between 0 and 86400 seconds.",
         content_invalid: "The script is over 100 KB or has invalid characters.", invalid_id: "The name needs letters or numbers.",
         id_exists: "A script with this identifier already exists, active or archived", invalid_field: "Use only lowercase letters, numbers and _ in the parameter",
         duplicate_field: "Repeated parameter", already_running: "This script is already running.", missing_field: "Fill in the required parameter",
         bad_quotes: "Unbalanced quotes in the command", run_not_found: "That run is no longer in the history.", not_loaded: "The integration is not loaded.",
-        not_found: "This script no longer exists.", not_archived: "Archive the script before deleting it.", still_running: "This script is still running. Stop it before deleting." },
+        not_found: "This script no longer exists.", invalid_file: "The file is not a valid Shell UI export.", not_archived: "Archive the script before deleting it.", still_running: "This script is still running. Stop it before deleting." },
     }[(this._hass.language || "").startsWith("pt") ? "pt" : "en"][err?.code];
     const detail = err?.message || "";
     if (!known) this._notify(`${this.t("failed")}: ${detail || err}`);
@@ -331,6 +355,9 @@ class ShellUiPanel extends HTMLElement {
       .filter((s) => `${s.name} ${s.id} ${s.description}`.toLowerCase().includes(this._query))
       .sort((a, b) => a.name.localeCompare(b.name));
     const row = (s) => {
+      if (this._picked) return h("label", { class: "row pickrow" },
+        h("input", { type: "checkbox", checked: this._picked.has(s.id), onchange: (e) => {
+          this._picked[e.target.checked ? "add" : "delete"](s.id); this._renderPick(); } }), h("b", {}, s.name));
       const active = runs.find((r) => r.script_id === s.id && r.status === "running");
       const last = active || s.last_run;
       return h("div", { class: `row ${s.id === this._sel ? "on" : ""}` },
@@ -353,6 +380,112 @@ class ShellUiPanel extends HTMLElement {
     this._listEl.replaceChildren(...live.map(row),
       ...(old.length ? [h("div", { class: "group" }, this.t("archivedList")), ...old.map(row)] : []),
       ...(match.length ? [] : [h("div", { class: "blank" }, this.t("noMatch"))]));
+  }
+
+  async _more() {
+    const item = (done, key, name) => h("button", { class: "item", onclick: () => done(key) }, icon(name), this.t(key));
+    const choice = await this._dialog((done) => [
+      this._state?.scripts.length > 0 && item(done, "select", "mdi:checkbox-multiple-marked-outline"),
+      item(done, "import", "mdi:import"),
+      // The file picker only opens during the tap itself
+      h("button", { class: "item", onclick: () => { this._chooseFile(); done(); } }, icon("mdi:file-upload-outline"), this.t("importFile")),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done() }, this.t("cancel")))].filter(Boolean));
+    if (choice === "import") this._import();
+    if (choice === "select") this._leave(() => { this._close(); this._pick(new Set()); });
+  }
+
+  /* ----------------------------------------------------- selecting several */
+
+  _pick(ids) {
+    this._picked = ids;
+    this._renderPick();
+    this._renderList();
+  }
+  _renderPick() {
+    this._pickEl.hidden = !this._picked;
+    if (!this._picked) return;
+    const n = this._picked.size;
+    this._pickEl.replaceChildren(
+      h("button", { class: "ib", title: this.t("cancel"), "aria-label": this.t("cancel"), onclick: () => this._pick(null) }, icon("mdi:close")),
+      h("span", {}, `${n} ${this.t("selected")}`),
+      h("button", { class: "ib", title: this.t("selectAll"), "aria-label": this.t("selectAll"),
+        onclick: () => this._pick(new Set(this._state.scripts.map((s) => s.id))) }, icon("mdi:select-all")),
+      h("button", { class: "ib", disabled: !n, title: this.t("export"), "aria-label": this.t("export"), onclick: () => this._export() }, icon("mdi:file-download-outline")),
+      h("button", { class: "btn main", disabled: !n, onclick: () => this._bulk() }, this.t("edit")));
+  }
+  async _export() {
+    let text;
+    try {
+      text = `${JSON.stringify(await this._ws("export", { ids: [...this._picked] }), null, 2)}\n`;
+    } catch (err) {
+      return this._error(err);
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    await this._dialog((done) => [h("h2", {}, `${this.t("export")} (${this._picked.size})`), h("p", { class: "hint" }, this.t("exportHint")),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done() }, this.t("cancel")),
+        h("button", { class: "btn", onclick: () => { done(); this._copy(text); } }, this.t("copy")),
+        h("a", { class: "btn main", href: url, download: "shell_ui_scripts.json", onclick: () => setTimeout(() => done(), 0) }, this.t("download")))]);
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  _chooseFile() {
+    const input = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: () => {
+      if (input.files[0]) this._importFile(input.files[0]);
+      input.remove();
+    } });
+    this.shadowRoot.append(input);
+    input.click();
+  }
+  async _importFile(file) {
+    let scripts;
+    try {
+      const data = JSON.parse(await file.text());
+      if (data.format !== "shell_ui" || data.version !== 1) throw new Error();
+      scripts = data.scripts;
+      if (!scripts.length || !scripts.every((s) => typeof s.id === "string")) throw new Error();
+    } catch {
+      return this._error({ code: "invalid_file" });
+    }
+    const exists = (s) => this._state.scripts.some((x) => x.id === s.id);
+    // Replacing is a choice: only new scripts start selected
+    const chosen = new Set(scripts.filter((s) => !exists(s)));
+    const go = await this._dialog((done) => [h("h2", {}, this.t("importFile")), h("p", { class: "hint" }, this.t("fileHint")),
+      ...scripts.map((s) => h("label", { class: "c" }, h("input", { type: "checkbox", checked: chosen.has(s),
+        onchange: (e) => chosen[e.target.checked ? "add" : "delete"](s) }),
+        h("span", { class: "cand" }, s.id, exists(s) && h("small", {}, this.t("fileReplace"))))),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(false) }, this.t("cancel")),
+        h("button", { class: "btn main", onclick: () => done(true) }, this.t("importGo")))]);
+    if (!go || !chosen.size) return;
+    this._leave(async () => {
+      this._close();
+      try {
+        await this._ws("import_file", { scripts: [...chosen] });
+        this._notify(this.t("saved"), true);
+      } catch (err) {
+        this._error(err);
+      }
+    });
+  }
+  async _bulk() {
+    const ids = [...this._picked];
+    const changes = {};
+    const choice = (key) => h("label", { class: "f" }, this.t(key), h("select", { onchange: (e) => {
+      if (e.target.value) changes[key] = e.target.value === "yes"; else delete changes[key];
+    } }, h("option", { value: "" }, this.t("keep")), h("option", { value: "yes" }, this.t("yes")), h("option", { value: "no" }, this.t("no"))));
+    const go = await this._dialog((done) => [h("h2", {}, ids.length === 1 ? this.t("bulkOne") : this.t("bulkTitle").replace("{n}", ids.length)),
+      h("div", { class: "inner" },
+        h("label", { class: "f" }, this.t("timeout"), h("input", { type: "number", min: "0", max: "86400", placeholder: this.t("bulkTimeout"), oninput: (e) => {
+          if (e.target.value === "") delete changes.timeout; else changes.timeout = Number(e.target.value);
+        } })), choice("parallel"), choice("confirm"), choice("notify")),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(false) }, this.t("cancel")),
+        h("button", { class: "btn main", onclick: () => done(true) }, this.t("apply")))]);
+    if (!go || !Object.keys(changes).length) return;
+    try {
+      await this._ws("bulk", { ids, changes });
+      this._pick(null);
+      this._notify(this.t("saved"), true);
+    } catch (err) {
+      this._error(err);
+    }
   }
 
   /* --------------------------------------------------------------- detail */
@@ -394,9 +527,9 @@ class ShellUiPanel extends HTMLElement {
   _setScript(script) {
     this._script = script;
     const src = script || { name: "", description: "", icon: "mdi:console", interpreter: this._state?.interpreters.includes("bash") === false ? "sh" : "bash",
-      content: "", timeout: 60, fields: [], parallel: false, confirm: false };
-    const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm } = src;
-    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, fields: src.fields.map((f) => ({ ...f })) };
+      content: "", timeout: 60, fields: [], parallel: false, confirm: false, notify: false };
+    const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify } = src;
+    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, fields: src.fields.map((f) => ({ ...f })) };
     this._clean = JSON.stringify(this._draft);
   }
   async _open(id, tab = "script") {
@@ -406,6 +539,7 @@ class ShellUiPanel extends HTMLElement {
     } catch (err) {
       return this._error(err);
     }
+    if (this._picked) this._pick(null);
     this._sel = id;
     this._tab = tab;
     this._runId = this._detail = null;
@@ -494,7 +628,7 @@ class ShellUiPanel extends HTMLElement {
         h("div", { class: "two" },
           h("label", { class: "f" }, this.t("timeout"), h("input", { type: "number", min: "0", max: "86400", value: String(d.timeout), oninput: set("timeout", (e) => (e.target.value === "" ? -1 : Number(e.target.value))) })),
           h("label", { class: "f" }, this.t("icon"), h("input", { type: "text", ...raw, value: d.icon, oninput: set("icon") }))),
-        check("parallel"), check("confirm")),
+        check("parallel"), check("confirm"), check("notify"), h("p", { class: "hint" }, this.t("notifyHint"))),
       usage && h("section", {}, h("h2", {}, this.t("usage")), ...usage.map(([key, value]) => h("div", { class: "code" }, h("small", {}, this.t(key)), h("code", {}, value),
         h("button", { class: "ib", title: this.t("copy"), "aria-label": `${this.t("copy")} ${value}`, onclick: () => this._copy(value) }, icon("mdi:content-copy"))))),
       versions.length > 0 && h("section", {}, h("h2", {}, this.t("versions")), ...versions.map((v) => h("details", {},
@@ -512,8 +646,19 @@ class ShellUiPanel extends HTMLElement {
     return reg?.entity_id || `button.shell_ui_${this._script.id}`;
   }
 
+  /** Offers to fix a syntax error first. Returns whether to go on saving. */
+  async _syntaxOk() {
+    const { interpreter, content } = this._draft;
+    if (this._script && this._script.content === content && this._script.interpreter === interpreter) return true;
+    const error = await this._ws("check", { interpreter, content });
+    if (!error) return true;
+    return this._dialog((done) => [h("h2", {}, this.t("syntaxTitle")), h("pre", { class: "err wrap", tabIndex: 0 }, error),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(true) }, this.t("syntaxSave")),
+        h("button", { class: "btn main", onclick: () => done(false) }, this.t("syntaxFix")))]);
+  }
   async _save() {
     try {
+      if (!(await this._syntaxOk())) return false;
       const script = await this._ws("save", { data: this._draft, ...(this._sel ? { script_id: this._sel } : {}) });
       const top = this._scroll.scrollTop;
       this._sel = script.id;

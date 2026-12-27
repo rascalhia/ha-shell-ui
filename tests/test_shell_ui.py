@@ -197,3 +197,92 @@ async def test_delete_admin_only(hass, mgr, hass_ws_client, hass_read_only_acces
     await ro.send_json({"id": 1, "type": "shell_ui/delete", "script_id": "w"})
     assert (await ro.receive_json())["error"]["code"] == "unauthorized"
     assert "w" in mgr.scripts
+
+
+@pytest.mark.parametrize(("interpreter", "good", "bad"), [
+    ("bash", "for i in 1 2; do\n echo $i\ndone", "if true; then\n echo 1"),
+    ("sh", "echo ok", "echo $(("),
+    ("python3", "print(1)", "def x(:\n  pass"),
+    ("command", "echo {{ states('sun.sun') }}", "echo {{ x "),
+    ("command", "echo 'a b'", "echo 'a b"),
+])
+async def test_check(hass, mgr, tmp_path, interpreter, good, bad):
+    assert await mgr.async_check(interpreter, good) is None
+    assert await mgr.async_check(interpreter, bad)
+    # Checking never runs the script
+    assert interpreter == "command" or await mgr.async_check("bash", f"touch {tmp_path}/ran") is None
+    assert not (tmp_path / "ran").exists()
+
+
+async def test_notify_on_failure(hass, mgr):
+    from homeassistant.components import persistent_notification as pn
+
+    def message(script_id):
+        return pn._async_get_or_create_notifications(hass).get(f"shell_ui_{script_id}", {}).get("message")
+
+    await mgr.async_save({"name": "n", "content": "echo '```oops' >&2; exit 3", "notify": True})
+    await mgr.async_save({"name": "quiet", "content": "exit 1"})
+    await mgr.async_save({"name": "slow", "content": "sleep 9", "timeout": 1, "notify": True})
+    await call(hass, "n")
+    await call(hass, "quiet")
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "slow")
+    assert message("n") == "Code 3\n\n````\n```oops\n````"
+    assert message("quiet") is None
+    assert message("slow") == "Timed out"
+    # The warning goes away once the script works again
+    await mgr.async_save({"name": "n", "content": "true", "notify": True}, "n")
+    await call(hass, "n")
+    assert message("n") is None
+
+
+async def test_loads_scripts_from_older_versions(hass, mgr):
+    await mgr.async_save({"name": "old", "content": "echo 1"})
+    del mgr.scripts["old"]["notify"]
+    await hass.config_entries.async_reload(hass.config_entries.async_entries(D)[0].entry_id)
+    assert hass.data[D].scripts["old"]["notify"] is False
+    assert (await call(hass, "old"))["stdout"] == "1"
+
+
+async def test_bulk(hass, mgr):
+    for name in "xyz":
+        await mgr.async_save({"name": name, "content": "echo 1", "confirm": True})
+    await mgr.async_bulk(["x", "y"], {"timeout": 1800, "notify": True, "content": "ignored"})
+    assert [mgr.scripts[i]["timeout"] for i in "xyz"] == [1800, 1800, 60]
+    assert mgr.scripts["x"]["notify"] and mgr.scripts["x"]["confirm"]
+    assert mgr.scripts["x"]["content"] == "echo 1"
+    # An error changes nothing
+    for ids, changes in ((["x", "nope"], {"timeout": 5}), (["x"], {"timeout": -1, "confirm": False})):
+        with pytest.raises(ServiceValidationError):
+            await mgr.async_bulk(ids, changes)
+    assert mgr.scripts["x"]["timeout"] == 1800 and mgr.scripts["x"]["confirm"]
+
+
+async def test_export_import_file(hass, mgr):
+    await mgr.async_save({"name": "b", "content": "echo 1", "timeout": 5, "fields": [{"name": "who", "default": "me"}]})
+    await mgr.async_save({"name": "a", "content": "echo a"})
+    data = mgr.export(["b", "a"])
+    assert [s["id"] for s in data["scripts"]] == ["a", "b"]
+    assert "last_run" not in data["scripts"][0] and "versions" not in data["scripts"][0]
+
+    await mgr.async_archive("a", True)
+    await mgr.async_delete("a")
+    await mgr.async_save({"name": "b", "content": "echo changed"}, "b")
+    await hass.async_block_till_done()
+    assert await mgr.async_import_file(data["scripts"]) == ["a", "b"]
+    await hass.async_block_till_done()
+    assert mgr.export(["a", "b"]) == data
+    assert mgr.scripts["b"]["versions"][-1]["content"] == "echo changed"
+    assert (await call(hass, "a"))["stdout"] == "a"
+    assert hass.states.get("button.shell_ui_a").state == "unknown"
+
+
+@pytest.mark.parametrize("bad", [
+    "text", {"name": "x"}, {"id": "../x", "name": "x", "content": "x"}, {"id": "new", "name": "x", "content": "x"},
+    {"id": "y", "name": "y", "content": ""}, {"id": "y", "name": "y", "content": "x", "fields": ["z"]},
+])
+async def test_import_file_is_all_or_none(hass, mgr, bad):
+    good = {"id": "new", "name": "New", "content": "echo 1"}
+    with pytest.raises(ServiceValidationError):
+        await mgr.async_import_file([good, bad])
+    assert not mgr.scripts
