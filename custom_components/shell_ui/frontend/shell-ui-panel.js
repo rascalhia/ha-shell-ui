@@ -198,6 +198,7 @@ section { display:flex; flex-direction:column; gap:10px; }
   border-top:1px solid var(--divider-color); background:var(--card-background-color); }
 .field { display:grid; grid-template-columns:1fr 1fr auto auto; gap:8px; align-items:center; }
 .field.secret { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; }
+.field.secret p { grid-column:1/-1; } p.hint.bad { color:var(--error-color); }
 .code { display:flex; align-items:center; gap:4px; }
 .code code { flex:1; min-width:0; overflow-wrap:anywhere; font-family:var(--ha-font-family-code,ui-monospace,monospace); font-size:14px; }
 .code small { width:52px; color:var(--secondary-text-color); font-size:13px; }
@@ -673,14 +674,16 @@ class ShellUiPanel extends HTMLElement {
           // The variable follows the secret until it is edited by hand
           if (!s.name || s.name === auto(s.secret)) name.value = s.name = auto(e.target.value);
           s.secret = e.target.value;
+          drawSecrets();
           this._renderBar();
         } }, !s.secret && h("option", { value: "" }, this.t("secretPick")),
-          s.secret && this._secretNames && !names.includes(s.secret) && h("option", { value: s.secret, selected: true }, `${s.secret} (${this.t("secretGone")})`),
+          s.secret && this._secretNames && !names.includes(s.secret) && h("option", { value: s.secret, selected: true }, s.secret),
           s.secret && !this._secretNames && h("option", { value: s.secret, selected: true }, s.secret),
           names.map((n) => h("option", { value: n, selected: n === s.secret }, n))),
         name,
         h("button", { class: "ib", title: this.t("removeSecret"), "aria-label": this.t("removeSecret"),
-          onclick: () => { d.secrets.splice(i, 1); drawSecrets(); this._renderBar(); } }, icon("mdi:close")));
+          onclick: () => { d.secrets.splice(i, 1); drawSecrets(); this._renderBar(); } }, icon("mdi:close")),
+        s.secret && this._secretNames && !names.includes(s.secret) && h("p", { class: "hint bad" }, `${s.secret}: ${this.t("secretGone")}`));
     }));
     const addSecret = async () => {
       if (!(await this._loadSecrets(true))) return;
