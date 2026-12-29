@@ -2,7 +2,7 @@
 
 Create, edit, run and maintain shell scripts from the Home Assistant UI, without touching `configuration.yaml`.
 
-> **In testing (0.3.0).** The automated tests pass on Home Assistant 2026.2.3 and 2026.10.4. Running, stopping, SSH and actions have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
+> **In testing (0.4.0).** The automated tests pass on Home Assistant 2026.2.3 and 2026.10.4. Running, stopping, SSH and actions have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
 
 <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/desktop.png" alt="Shell UI on a desktop: the list of scripts next to the editor" width="800">
 
@@ -68,6 +68,18 @@ Open the menu (three dots) and choose **Select several**:
 
 The file includes the content of the scripts, so do not publish it if they contain passwords. It does not include previous versions or run history.
 
+## SSH connections
+
+Open the menu (three dots) and choose **SSH connections** to prepare Home Assistant to run commands on other machines:
+
+- **Create a key** and copy its public part to `~/.ssh/authorized_keys` on each server. An existing key is never replaced.
+- **Add a host** after comparing its fingerprint with the one shown on the server itself. If the key of a known host changes, the panel warns you and only replaces it if you confirm. The old key stays in the file as a comment.
+- **Test the connection** and see why it fails: unknown host, refused key, wrong port and so on. When it works, the panel shows the full command and can create a script with it.
+
+Everything is kept in `/config/.ssh`, which survives Home Assistant updates. The default `~/.ssh` does not, and the panel offers to copy its known hosts. Commands need to point to `/config/.ssh`, as the one shown after a test does. Existing scripts are not changed.
+
+The private key has no passphrase and is included in Home Assistant backups, so protect them. Hosts in `/config/.ssh/config` are listed too, and can be tested.
+
 ## Catching errors
 
 - **When saving**, the panel checks the syntax of the script without running it. You can fix the error or save anyway.
@@ -77,7 +89,7 @@ The file includes the content of the scripts, so do not publish it if they conta
 
 ## Good to know
 
-- Scripts run inside Home Assistant, with its permissions, in the `/config` folder. For another machine, use `ssh` with the key in `/config/.ssh`.
+- Scripts run inside Home Assistant, with its permissions, in the `/config` folder. For another machine, use `ssh` with the key in `/config/.ssh` (see [SSH connections](#ssh-connections)).
 - The panel is for administrators only. The actions and buttons can be triggered by any Home Assistant user, as with `shell_command`.
 - Archiving disables the action and the button, and can be undone.
 - Only archived scripts can be deleted, from the panel and after a confirmation. This erases the script, its versions, its history and its button, and cannot be undone.

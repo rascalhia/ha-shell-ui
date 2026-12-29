@@ -173,6 +173,63 @@ async def ws_import(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
     return await manager.async_import(msg["ids"])
 
 
+@_command({vol.Required("type"): "shell_ui/ssh"})
+async def ws_ssh(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
+    return await manager.ssh.async_info()
+
+
+@_command({vol.Required("type"): "shell_ui/ssh_keep"})
+async def ws_ssh_keep(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
+    return await manager.ssh.async_keep()
+
+
+@_command({vol.Required("type"): "shell_ui/ssh_create_key"})
+async def ws_ssh_create_key(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
+    await manager.ssh.async_create_key()
+
+
+@_command(
+    {
+        vol.Required("type"): "shell_ui/ssh_scan",
+        vol.Required("host"): str,
+        vol.Required("port"): int,
+    }
+)
+async def ws_ssh_scan(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
+    return await manager.ssh.async_scan(msg["host"], msg["port"])
+
+
+@_command(
+    {
+        vol.Required("type"): "shell_ui/ssh_trust",
+        vol.Required("host"): str,
+        vol.Required("port"): int,
+        vol.Required("keys"): [dict],
+        vol.Optional("replace", default=False): bool,
+    }
+)
+async def ws_ssh_trust(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
+    await manager.ssh.async_trust(
+        msg["host"], msg["port"], msg["keys"], msg["replace"]
+    )
+
+
+@_command(
+    {
+        vol.Required("type"): "shell_ui/ssh_test",
+        vol.Required("host"): str,
+        vol.Optional("port", default=22): int,
+        vol.Optional("user", default=""): str,
+        vol.Optional("key", default=""): str,
+        vol.Optional("alias", default=False): bool,
+    }
+)
+async def ws_ssh_test(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
+    return await manager.ssh.async_test(
+        msg["host"], msg["port"], msg["user"], msg["key"], msg["alias"]
+    )
+
+
 @callback
 def async_register(hass: HomeAssistant) -> None:
     for command in (
@@ -190,5 +247,11 @@ def async_register(hass: HomeAssistant) -> None:
         ws_stop,
         ws_import_list,
         ws_import,
+        ws_ssh,
+        ws_ssh_keep,
+        ws_ssh_create_key,
+        ws_ssh_scan,
+        ws_ssh_trust,
+        ws_ssh_test,
     ):
         websocket_api.async_register_command(hass, command)
