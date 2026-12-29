@@ -37,6 +37,23 @@ const PT = {
   apply: "Aplicar",
   export: "Exportar", exportHint: "O arquivo inclui o conteúdo dos scripts. Se houver senhas neles, não publique.", download: "Baixar arquivo",
   importFile: "Importar de arquivo", fileHint: "Os scripts são só salvos, nada é executado. Importe apenas arquivos em que você confia. Ao substituir um script, o conteúdo anterior fica nas versões dele.", fileReplace: "já existe, será substituído se marcado",
+  ssh: "Conexões SSH", sshMissing: "O cliente SSH não está instalado neste Home Assistant.",
+  sshIntro: "Chaves e hosts ficam em {dir}, que sobrevive às atualizações do Home Assistant.",
+  sshKey: "Chave", sshNoKey: "Crie uma chave para o Home Assistant se identificar nos servidores.", sshCreateKey: "Criar chave",
+  sshAuthorize: "Adicione esta chave pública a ~/.ssh/authorized_keys em cada servidor.", sshNoPublic: "O arquivo .pub desta chave não foi encontrado.",
+  sshOpenKey: "Outros usuários podem ler esta chave, e o SSH vai recusá-la. Corrija com: chmod 600 {path}",
+  sshHosts: "Hosts conhecidos", sshNoHosts: "Nenhum host conhecido ainda.", sshAdd: "Adicionar host", sshHost: "Host ou IP", sshPort: "Porta", sshUser: "Usuário",
+  sshHidden: "Entradas com nome oculto (hash): {n}. Não dá para listar, mas continuam valendo.",
+  sshTemporary: "Entradas que estão só em ~/.ssh: {n}. Elas se perdem quando o Home Assistant é atualizado.", sshKeep: "Copiar para /config", sshTemp: "temporário",
+  sshAliases: "Do arquivo config", next: "Continuar", close: "Fechar", sshTest: "Testar", sshTesting: "Conectando...",
+  sshVerify: "Compare com a impressão digital mostrada no próprio servidor:", sshTrust: "Confiar", sshAlready: "Este host já é conhecido e a chave confere.",
+  sshChangedTitle: "A chave deste host mudou", sshReplace: "Substituir",
+  sshChangedText: "Isso é esperado se o servidor foi reinstalado. Se não foi, outra máquina pode estar no lugar dele: não substitua. A chave antiga fica comentada no arquivo.",
+  sshOk: "Conectou", sshUse: "Criar script com este host",
+  sshR_changed: "A chave do host mudou. Use Adicionar host para comparar e substituir.", sshR_unknown_host: "Host ainda não confiável em /config. Use Adicionar host.",
+  sshR_open_key: "O SSH recusou a chave porque outros usuários podem lê-la.", sshR_denied: "O servidor recusou a chave. Confira o usuário e o authorized_keys.",
+  sshR_resolve: "O nome do host não foi encontrado.", sshR_refused: "O host respondeu, mas não há SSH nesta porta.", sshR_unreachable: "O host não respondeu.", sshR_closed: "O servidor fechou a conexão. Se a chave acabou de ser recusada, ele pode bloquear novas tentativas por um tempo: espere um minuto e teste de novo.",
+  sshR_other: "A conexão falhou.",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -76,6 +93,23 @@ const EN = {
   apply: "Apply",
   export: "Export", exportHint: "The file includes the content of the scripts. If they contain passwords, do not publish it.", download: "Download file",
   importFile: "Import from file", fileHint: "Scripts are only saved, nothing runs. Import only files you trust. When a script is replaced, its previous content stays in its versions.", fileReplace: "already exists, replaced if selected",
+  ssh: "SSH connections", sshMissing: "The SSH client is not installed in this Home Assistant.",
+  sshIntro: "Keys and hosts are kept in {dir}, which survives Home Assistant updates.",
+  sshKey: "Key", sshNoKey: "Create a key so that Home Assistant can identify itself to your servers.", sshCreateKey: "Create key",
+  sshAuthorize: "Add this public key to ~/.ssh/authorized_keys on each server.", sshNoPublic: "The .pub file of this key was not found.",
+  sshOpenKey: "Other users can read this key, so SSH will refuse it. Fix it with: chmod 600 {path}",
+  sshHosts: "Known hosts", sshNoHosts: "No known hosts yet.", sshAdd: "Add host", sshHost: "Host or IP", sshPort: "Port", sshUser: "User",
+  sshHidden: "Entries with a hidden (hashed) name: {n}. They cannot be listed, but still work.",
+  sshTemporary: "Entries that are only in ~/.ssh: {n}. They are lost when Home Assistant is updated.", sshKeep: "Copy to /config", sshTemp: "temporary",
+  sshAliases: "From the config file", next: "Continue", close: "Close", sshTest: "Test", sshTesting: "Connecting...",
+  sshVerify: "Compare with the fingerprint shown on the server itself:", sshTrust: "Trust", sshAlready: "This host is already known and its key matches.",
+  sshChangedTitle: "The key of this host has changed", sshReplace: "Replace",
+  sshChangedText: "This is expected if the server was reinstalled. If it was not, another machine may be in its place: do not replace it. The old key stays in the file as a comment.",
+  sshOk: "Connected", sshUse: "Create a script with this host",
+  sshR_changed: "The host key has changed. Use Add host to compare and replace it.", sshR_unknown_host: "This host is not trusted in /config yet. Use Add host.",
+  sshR_open_key: "SSH refused the key because other users can read it.", sshR_denied: "The server refused the key. Check the user and authorized_keys.",
+  sshR_resolve: "The host name was not found.", sshR_refused: "The host answered, but there is no SSH on this port.", sshR_unreachable: "The host did not answer.", sshR_closed: "The server closed the connection. If the key was just refused, it may block new attempts for a while: wait a minute and test again.",
+  sshR_other: "The connection failed.",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
@@ -178,6 +212,11 @@ dialog::backdrop { background:rgba(0,0,0,.5); }
 dialog p { margin:0 0 14px; } dialog h2 { margin-bottom:10px; }
 .acts { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:18px; }
 .acts.start { justify-content:flex-start; margin-top:0; }
+.host { display:flex; align-items:center; gap:10px; min-height:60px; border-top:1px solid var(--divider-color); }
+.host > span { flex:1; min-width:0; overflow-wrap:anywhere; } .host b { display:block; font-weight:500; }
+.note { display:flex; flex-direction:column; align-items:flex-start; gap:10px; padding:14px; border-radius:12px; border:1px solid var(--warning-color,#ffa600); }
+.note p { margin:0; } p.bad { color:var(--error-color); } p.good { color:var(--success-color,#2e7d32); font-weight:500; }
+.inner + div p { margin:14px 0 8px; } .finger { display:flex; flex-direction:column; } .finger code { overflow-wrap:anywhere; font-family:var(--ha-font-family-code,ui-monospace,monospace); font-size:14px; }
 .cand { overflow-wrap:anywhere; min-width:0; } .cand small { display:block; color:var(--secondary-text-color); font-family:ui-monospace,monospace; }
 @media (max-width:869px) {
   .body { grid-template-columns:1fr; } .list { border:0; }
@@ -202,6 +241,7 @@ class ShellUiPanel extends HTMLElement {
     this._detail = null;
     this._query = "";
     this._values = {};
+    this._page = null; // "ssh" while its page is open
     this._picked = null; // Set of ids while selecting several
   }
 
@@ -293,13 +333,15 @@ class ShellUiPanel extends HTMLElement {
         id_exists: "Já existe um script com este identificador, ativo ou arquivado", invalid_field: "Use só letras minúsculas, números e _ no parâmetro",
         duplicate_field: "Parâmetro repetido", already_running: "Este script já está em execução.", missing_field: "Preencha o parâmetro obrigatório",
         bad_quotes: "Aspas desbalanceadas no comando", run_not_found: "Essa execução não está mais no histórico.", not_loaded: "A integração não está carregada.",
-        not_found: "Este script não existe mais.", invalid_file: "O arquivo não é uma exportação válida da Shell UI.", not_archived: "Arquive o script antes de excluir.", still_running: "Este script ainda está em execução. Interrompa antes de excluir." },
+        not_found: "Este script não existe mais.", invalid_file: "O arquivo não é uma exportação válida da Shell UI.", ssh_missing: "O cliente SSH não está instalado.", ssh_key_exists: "Esta chave já existe.", ssh_invalid_host: "Host ou porta inválidos.", ssh_invalid_user: "Usuário inválido.", ssh_no_key: "Escolha uma chave.",
+        ssh_unreachable: "Sem resposta SSH", ssh_changed: "A chave deste host mudou", ssh_failed: "O SSH falhou", not_archived: "Arquive o script antes de excluir.", still_running: "Este script ainda está em execução. Interrompa antes de excluir." },
       en: { name_required: "Enter a name.", content_required: "The script is empty.", invalid_timeout: "The timeout must be between 0 and 86400 seconds.",
         content_invalid: "The script is over 100 KB or has invalid characters.", invalid_id: "The name needs letters or numbers.",
         id_exists: "A script with this identifier already exists, active or archived", invalid_field: "Use only lowercase letters, numbers and _ in the parameter",
         duplicate_field: "Repeated parameter", already_running: "This script is already running.", missing_field: "Fill in the required parameter",
         bad_quotes: "Unbalanced quotes in the command", run_not_found: "That run is no longer in the history.", not_loaded: "The integration is not loaded.",
-        not_found: "This script no longer exists.", invalid_file: "The file is not a valid Shell UI export.", not_archived: "Archive the script before deleting it.", still_running: "This script is still running. Stop it before deleting." },
+        not_found: "This script no longer exists.", invalid_file: "The file is not a valid Shell UI export.", ssh_missing: "The SSH client is not installed.", ssh_key_exists: "This key already exists.", ssh_invalid_host: "Invalid host or port.", ssh_invalid_user: "Invalid user.", ssh_no_key: "Choose a key.",
+        ssh_unreachable: "No SSH answer", ssh_changed: "The key of this host has changed", ssh_failed: "SSH failed", not_archived: "Archive the script before deleting it.", still_running: "This script is still running. Stop it before deleting." },
     }[(this._hass.language || "").startsWith("pt") ? "pt" : "en"][err?.code];
     const detail = err?.message || "";
     if (!known) this._notify(`${this.t("failed")}: ${detail || err}`);
@@ -386,11 +428,13 @@ class ShellUiPanel extends HTMLElement {
     const item = (done, key, name) => h("button", { class: "item", onclick: () => done(key) }, icon(name), this.t(key));
     const choice = await this._dialog((done) => [
       this._state?.scripts.length > 0 && item(done, "select", "mdi:checkbox-multiple-marked-outline"),
+      item(done, "ssh", "mdi:key-chain"),
       item(done, "import", "mdi:import"),
       // The file picker only opens during the tap itself
       h("button", { class: "item", onclick: () => { this._chooseFile(); done(); } }, icon("mdi:file-upload-outline"), this.t("importFile")),
       h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done() }, this.t("cancel")))].filter(Boolean));
     if (choice === "import") this._import();
+    if (choice === "ssh") this._leave(() => this._openSsh());
     if (choice === "select") this._leave(() => { this._close(); this._pick(new Set()); });
   }
 
@@ -517,6 +561,7 @@ class ShellUiPanel extends HTMLElement {
     next();
   }
   _close() {
+    this._page = null;
     this._sel = this._draft = this._script = null;
     this._runId = this._detail = null;
     clearTimeout(this._poll);
@@ -540,6 +585,7 @@ class ShellUiPanel extends HTMLElement {
       return this._error(err);
     }
     if (this._picked) this._pick(null);
+    this._page = null;
     this._sel = id;
     this._tab = tab;
     this._runId = this._detail = null;
@@ -551,6 +597,7 @@ class ShellUiPanel extends HTMLElement {
   }
 
   _renderDetail() {
+    if (this._page) return this._renderSsh();
     const open = this._sel !== null;
     this._app.dataset.view = open ? "detail" : "list";
     this._back.hidden = !open;
@@ -810,7 +857,130 @@ class ShellUiPanel extends HTMLElement {
       : [h("p", { class: "hint" }, this.t("noRuns"))]));
   }
 
-  /* ------------------------------------------------------------ import */
+  /* ------------------------------------------------------------------ ssh */
+
+  async _openSsh() {
+    this._close();
+    if (this._picked) this._pick(null);
+    this._page = "ssh";
+    this._ssh = null;
+    this._renderSsh();
+    await this._loadSsh();
+  }
+  async _loadSsh() {
+    try {
+      this._ssh = await this._ws("ssh");
+    } catch (err) {
+      this._error(err);
+    }
+    if (this._page) this._renderSsh();
+  }
+  /** Runs a command, then shows the page again with fresh data. */
+  async _sshDo(type, data) {
+    try {
+      await this._ws(type, data);
+      this._notify(this.t("saved"), true);
+    } catch (err) {
+      this._error(err);
+    }
+    await this._loadSsh();
+  }
+  _renderSsh() {
+    const info = this._ssh;
+    this._app.dataset.view = "detail";
+    this._back.hidden = false;
+    this._title.textContent = "SSH";
+    const hint = (text) => h("p", { class: "hint" }, text);
+    const row = (name, note, warn, test) => h("div", { class: "host" },
+      h("span", {}, h("b", {}, name), h("span", { class: "st" }, note), warn && h("span", { class: "st error" }, ` ${warn}`)),
+      h("button", { class: "btn", "aria-label": `${this.t("sshTest")}: ${name}`, onclick: test }, this.t("sshTest")));
+    const body = !info ? [] : !info.available ? [hint(this.t("sshMissing"))] : [
+      hint(this.t("sshIntro").replace("{dir}", info.dir)),
+      h("section", {}, h("h2", {}, this.t("sshKey")),
+        ...info.keys.flatMap((k) => [h("b", {}, k.name),
+          k.open && h("p", { class: "hint bad" }, this.t("sshOpenKey").replace("{path}", `${info.dir}/${k.name}`)),
+          k.public ? h("div", { class: "code" }, h("code", {}, k.public),
+            h("button", { class: "ib", title: this.t("copy"), "aria-label": `${this.t("copy")} ${k.name}`, onclick: () => this._copy(k.public) }, icon("mdi:content-copy")))
+            : hint(this.t("sshNoPublic"))]),
+        hint(this.t(info.keys.length ? "sshAuthorize" : "sshNoKey")),
+        !info.keys.length && h("div", {}, h("button", { class: "btn main", onclick: () => this._sshDo("ssh_create_key") }, this.t("sshCreateKey")))),
+      info.aliases.length > 0 && h("section", {}, h("h2", {}, this.t("sshAliases")), h("div", {}, info.aliases.map((a) =>
+        row(a.name, `${a.user ? `${a.user}@` : ""}${a.hostname || a.name}${a.port ? `:${a.port}` : ""}`, "", () => this._sshTest({ host: a.name, alias: true }))))),
+      h("section", {}, h("h2", {}, this.t("sshHosts")),
+        info.temporary > 0 && h("div", { class: "note" }, h("p", {}, this.t("sshTemporary").replace("{n}", info.temporary)),
+          h("button", { class: "btn", onclick: () => this._sshDo("ssh_keep") }, this.t("sshKeep"))),
+        info.hosts.length ? h("div", {}, info.hosts.map((x) => row(x.host + (x.port === 22 ? "" : `:${x.port}`),
+          [...new Set(x.keys.map((k) => k.type.replace(/^ssh-|^ecdsa-sha2-/, "")))].join(", "), !x.permanent && this.t("sshTemp"),
+          () => this._sshTest({ host: x.host, port: x.port })))) : !info.hidden && hint(this.t("sshNoHosts")),
+        info.hidden > 0 && hint(this.t("sshHidden").replace("{n}", info.hidden)))];
+    this._bar = h("div", { class: "bar" }, info?.available && h("button", { class: "btn main", onclick: () => this._sshAdd() }, icon("mdi:plus"), this.t("sshAdd")));
+    this._scroll = h("div", { class: "scroll" }, h("div", { class: "inner" }, body));
+    this._detailEl.replaceChildren(this._scroll, this._bar);
+  }
+
+  async _sshAdd() {
+    const raw = { spellcheck: false, autocapitalize: "off", autocomplete: "off" };
+    const host = h("input", { type: "text", ...raw });
+    const port = h("input", { type: "number", min: "1", max: "65535", value: "22" });
+    const go = await this._dialog((done) => [h("h2", {}, this.t("sshAdd")),
+      h("div", { class: "inner" }, h("label", { class: "f" }, this.t("sshHost"), host), h("label", { class: "f" }, this.t("sshPort"), port)),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(false) }, this.t("cancel")),
+        h("button", { class: "btn main", onclick: () => done(true) }, this.t("next")))]);
+    if (!go) return;
+    const target = { host: host.value.trim(), port: Number(port.value) };
+    let scan;
+    try {
+      this._notify(this.t("sshTesting"), true);
+      scan = await this._ws("ssh_scan", target);
+      this._clearMsg();
+    } catch (err) {
+      return this._error(err);
+    }
+    if (scan.status === "known") return this._notify(this.t("sshAlready"), true);
+    const changed = scan.status === "changed";
+    const trust = await this._dialog((done) => [h("h2", {}, changed ? this.t("sshChangedTitle") : target.host),
+      changed && h("p", { class: "bad" }, this.t("sshChangedText")),
+      h("p", { class: "hint" }, this.t("sshVerify")),
+      h("pre", { class: "wrap" }, "for f in /etc/ssh/ssh_host_*.pub; do ssh-keygen -lf $f; done"),
+      ...scan.keys.map((k) => h("p", { class: "finger" }, h("b", {}, k.type), h("code", {}, k.fingerprint))),
+      h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(false) }, this.t("cancel")),
+        h("button", { class: `btn ${changed ? "bad" : "main"}`, onclick: () => done(true) }, this.t(changed ? "sshReplace" : "sshTrust")))].filter(Boolean));
+    if (trust) this._sshDo("ssh_trust", { ...target, replace: changed, keys: scan.keys.map(({ type, key }) => ({ type, key })) });
+  }
+
+  async _sshTest(target) {
+    const { keys } = this._ssh;
+    if (!target.alias && !keys.length) return this._notify(this.t("sshNoKey"));
+    const user = h("input", { type: "text", value: "root", spellcheck: false, autocapitalize: "off", autocomplete: "off" });
+    const key = h("select", {}, keys.map((k) => h("option", { value: k.name }, k.name)));
+    const out = h("div", { role: "status" });
+    const content = await this._dialog((done) => {
+      const test = h("button", { class: "btn main", onclick: async () => {
+        test.disabled = true;
+        out.replaceChildren(h("p", { class: "hint" }, this.t("sshTesting")));
+        try {
+          const r = await this._ws("ssh_test", target.alias ? target : { ...target, user: user.value.trim(), key: key.value });
+          out.replaceChildren(...[h("p", { class: r.ok ? "good" : "bad" }, this.t(r.ok ? "sshOk" : `sshR_${r.reason}`)),
+            r.ok ? h("pre", { class: "wrap" }, r.command) : r.detail && h("pre", { class: "wrap err" }, r.detail),
+            r.ok && h("button", { class: "btn", style: "margin-top:12px", onclick: () => done(`${r.command} 'uptime'`) }, this.t("sshUse"))].filter(Boolean));
+        } catch (err) {
+          done();
+          this._error(err);
+        }
+        test.disabled = false;
+      } }, this.t("sshTest"));
+      return [h("h2", {}, target.host),
+        ...(target.alias ? [] : [h("div", { class: "inner" }, h("label", { class: "f" }, this.t("sshUser"), user), h("label", { class: "f" }, this.t("sshKey"), key))]),
+        out, h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done() }, this.t("close")), test)];
+    });
+    if (!content) return;
+    await this._open("");
+    this._draft.name = target.host;
+    this._draft.content = content;
+    this._renderDetail();
+  }
+
+  /* --------------------------------------------------------------- import */
 
   async _import() {
     let list;

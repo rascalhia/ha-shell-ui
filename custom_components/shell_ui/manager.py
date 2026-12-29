@@ -9,7 +9,7 @@ import json
 import logging
 import re
 import shutil
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import jinja2
 import jinja2.meta
@@ -49,6 +49,9 @@ from .const import (
     SIGNAL_NEW_SCRIPT,
     STORAGE_VERSION,
 )
+
+if TYPE_CHECKING:
+    from .ssh import SshManager
 
 _LOGGER = logging.getLogger(__name__)
 _FIELD_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
@@ -119,6 +122,7 @@ class ShellUiManager:
         self.scripts: dict[str, dict[str, Any]] = {}
         self.runs: dict[str, deque[runner.Run]] = {}
         self.interpreters: list[str] = []
+        self.ssh: SshManager
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}

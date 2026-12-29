@@ -70,6 +70,30 @@
     },
     "invalid_file": {
       "message": "The file is not a valid Shell UI export."
+    },
+    "ssh_missing": {
+      "message": "The SSH client is not installed."
+    },
+    "ssh_failed": {
+      "message": "SSH failed: {error}"
+    },
+    "ssh_key_exists": {
+      "message": "The key {name} already exists."
+    },
+    "ssh_invalid_host": {
+      "message": "Invalid host or port."
+    },
+    "ssh_invalid_user": {
+      "message": "Invalid user."
+    },
+    "ssh_no_key": {
+      "message": "Choose a key."
+    },
+    "ssh_unreachable": {
+      "message": "No SSH answer from {host}."
+    },
+    "ssh_changed": {
+      "message": "The key of {host} has changed."
     }
   }
 }

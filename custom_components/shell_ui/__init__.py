@@ -16,6 +16,7 @@ from homeassistant.loader import async_get_integration
 from . import websocket
 from .const import DOMAIN, PANEL_URL, STATIC_URL
 from .manager import ShellUiManager
+from .ssh import SshManager
 
 PLATFORMS = [Platform.BUTTON]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -32,6 +33,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     manager = ShellUiManager(hass)
+    manager.ssh = SshManager(hass)
     await manager.async_load()
     hass.data[DOMAIN] = manager
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

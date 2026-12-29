@@ -38,6 +38,8 @@ jobs:
           cache: pip
           cache-dependency-path: ${{ matrix.requirements }}
       - run: pip install -r ${{ matrix.requirements }}
+      # The SSH tests connect to a real server on localhost
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq openssh-server
       - run: python -m pytest
 
   panel:
