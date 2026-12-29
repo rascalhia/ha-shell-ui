@@ -42,6 +42,9 @@ _REASONS = (
     ("Too many authentication failures", "denied"),
     ("Could not resolve", "resolve"),
     ("Connection refused", "refused"),
+    # OpenSSH 9.8+ blocks an address for a while after a refused key
+    ("Connection closed", "closed"),
+    ("Connection reset", "closed"),
     ("timed out", "unreachable"),
     ("No route to host", "unreachable"),
     ("Network is unreachable", "unreachable"),

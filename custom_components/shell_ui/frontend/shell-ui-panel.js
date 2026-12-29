@@ -52,7 +52,8 @@ const PT = {
   sshOk: "Conectou", sshUse: "Criar script com este host",
   sshR_changed: "A chave do host mudou. Use Adicionar host para comparar e substituir.", sshR_unknown_host: "Host ainda não confiável em /config. Use Adicionar host.",
   sshR_open_key: "O SSH recusou a chave porque outros usuários podem lê-la.", sshR_denied: "O servidor recusou a chave. Confira o usuário e o authorized_keys.",
-  sshR_resolve: "O nome do host não foi encontrado.", sshR_refused: "O host respondeu, mas não há SSH nesta porta.", sshR_unreachable: "O host não respondeu.", sshR_other: "A conexão falhou.",
+  sshR_resolve: "O nome do host não foi encontrado.", sshR_refused: "O host respondeu, mas não há SSH nesta porta.", sshR_unreachable: "O host não respondeu.", sshR_closed: "O servidor fechou a conexão. Se a chave acabou de ser recusada, ele pode bloquear novas tentativas por um tempo: espere um minuto e teste de novo.",
+  sshR_other: "A conexão falhou.",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -107,7 +108,8 @@ const EN = {
   sshOk: "Connected", sshUse: "Create a script with this host",
   sshR_changed: "The host key has changed. Use Add host to compare and replace it.", sshR_unknown_host: "This host is not trusted in /config yet. Use Add host.",
   sshR_open_key: "SSH refused the key because other users can read it.", sshR_denied: "The server refused the key. Check the user and authorized_keys.",
-  sshR_resolve: "The host name was not found.", sshR_refused: "The host answered, but there is no SSH on this port.", sshR_unreachable: "The host did not answer.", sshR_other: "The connection failed.",
+  sshR_resolve: "The host name was not found.", sshR_refused: "The host answered, but there is no SSH on this port.", sshR_unreachable: "The host did not answer.", sshR_closed: "The server closed the connection. If the key was just refused, it may block new attempts for a while: wait a minute and test again.",
+  sshR_other: "The connection failed.",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 

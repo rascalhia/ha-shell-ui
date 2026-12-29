@@ -7,6 +7,7 @@ import shutil
 import socket
 import subprocess
 import time
+from unittest.mock import patch
 
 from homeassistant.exceptions import ServiceValidationError
 import pytest
@@ -52,6 +53,12 @@ def server(tmp_path, socket_enabled):
         f"AuthorizedKeysFile {folder}/authorized\nStrictModes no\nUsePAM no\n"
         "PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin yes\n"
     )
+    # Without this, OpenSSH 9.8+ blocks the retry after a refused key
+    with (folder / "conf").open("a") as file:
+        file.write("PerSourcePenalties no\n")
+    if subprocess.run([SSHD, "-t", "-f", folder / "conf"], capture_output=True).returncode:
+        text = (folder / "conf").read_text()
+        (folder / "conf").write_text(text.replace("PerSourcePenalties no\n", ""))
     process = subprocess.Popen([SSHD, "-D", "-e", "-f", folder / "conf"])
     for _ in range(50):
         with socket.socket() as sock:
@@ -168,3 +175,18 @@ def test_config_aliases():
     assert _aliases("Host nas *.lan\n  HostName 10.0.0.2\n  user=admin\nHost *\n  User x\nMatch all\n  Port 5\n") == [
         {"name": "nas", "hostname": "10.0.0.2", "user": "admin", "port": ""}
     ]
+
+
+@pytest.mark.parametrize(("output", "reason"), [
+    ("Connection closed by 10.0.0.2 port 22", "closed"),
+    ("kex_exchange_identification: read: Connection reset by peer", "closed"),
+    ("ssh: connect to host x port 22: Connection refused", "refused"),
+    ("ssh: Could not resolve hostname x: Name does not resolve", "resolve"),
+    ("root@x: Permission denied (publickey).\nConnection closed by 10.0.0.2", "denied"),
+    ("something new", "other"),
+])
+async def test_reasons(hass, ssh, output, reason):
+    ssh.dir.mkdir()
+    keygen(ssh.dir / "k")
+    with patch("custom_components.shell_ui.ssh._run", return_value=(255, "", output)):
+        assert (await ssh.async_test("x", 22, "root", "k", False))["reason"] == reason
