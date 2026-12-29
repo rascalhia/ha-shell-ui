@@ -7,6 +7,7 @@ from collections import deque
 from contextlib import suppress
 import json
 import logging
+from pathlib import Path
 import re
 import shutil
 from typing import TYPE_CHECKING, Any
@@ -31,7 +32,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util, slugify
 
-from . import runner
+from . import runner, secrets
 from .const import (
     DEFAULT_TIMEOUT,
     DOMAIN,
@@ -55,6 +56,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 _FIELD_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+_ENV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _TEMPLATE_MARKS = ("{{", "{%", "{#")
 
 
@@ -110,6 +112,24 @@ def _clean_fields(raw: Any) -> list[dict[str, Any]]:
     return fields
 
 
+def _clean_secrets(raw: Any, fields: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Which secret goes into which variable. Values are never stored."""
+    taken = {f["name"] for f in fields}
+    result: list[dict[str, str]] = []
+    for item in raw or []:
+        name = str(item.get("name") or "").strip()
+        secret = str(item.get("secret") or "").strip()
+        if not secret:
+            raise ShellUiError("secret_required")
+        if not _ENV_RE.match(name):
+            raise ShellUiError("invalid_variable", name=name or "?")
+        if name in taken:
+            raise ShellUiError("duplicate_field", field=name)
+        taken.add(name)
+        result.append({"name": name, "secret": secret})
+    return result
+
+
 class ShellUiManager:
     """State of the integration."""
 
@@ -126,9 +146,9 @@ class ShellUiManager:
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
-        # Scripts saved before 0.3.0 do not have "notify"
+        # Scripts saved by older versions do not have these keys
         self.scripts = {
-            s["id"]: {"notify": False, **s} for s in data.get("scripts", [])
+            s["id"]: {"notify": False, "secrets": [], **s} for s in data.get("scripts", [])
         }
 
         def _available() -> list[str]:
@@ -213,6 +233,7 @@ class ShellUiManager:
         else:
             new_id = old["id"]
 
+        fields = _clean_fields(data.get("fields"))
         now = dt_util.utcnow().isoformat()
         versions = list(old["versions"]) if old else []
         if old and (old["content"], old["interpreter"]) != (content, interpreter):
@@ -231,7 +252,8 @@ class ShellUiManager:
             "interpreter": interpreter,
             "content": content,
             "timeout": timeout,
-            "fields": _clean_fields(data.get("fields")),
+            "fields": fields,
+            "secrets": _clean_secrets(data.get("secrets"), fields),
             "parallel": bool(data.get("parallel")),
             "confirm": bool(data.get("confirm")),
             "notify": bool(data.get("notify")),
@@ -492,17 +514,42 @@ class ShellUiManager:
         while len(runs) > MAX_RUNS_PER_SCRIPT and runs[-1].status != runner.RUNNING:
             runs.pop()
         run.task = self.hass.async_create_background_task(
-            self._async_execute(run, argv, env, script["timeout"]),
+            self._async_execute(run, argv, env, script["timeout"], script["secrets"]),
             f"{DOMAIN} {script_id}",
         )
         self._changed()
         return run
 
+    async def async_secrets(self) -> dict[str, str]:
+        """Read secrets.yaml now, so that changes apply without a restart."""
+        path = Path(self.hass.config.path("secrets.yaml"))
+        return await self.hass.async_add_executor_job(secrets.read, path)
+
+    async def _secret_env(
+        self, run: runner.Run, wanted: list[dict[str, str]]
+    ) -> dict[str, str]:
+        values = await self.async_secrets()
+        if missing := sorted({w["secret"] for w in wanted} - set(values)):
+            raise secrets.SecretsError(f"Not in secrets.yaml: {', '.join(missing)}")
+        env = {w["name"]: values[w["secret"]] for w in wanted}
+        run.mask(env.values())
+        return env
+
     async def _async_execute(
-        self, run: runner.Run, argv: list[str], env: dict[str, str], timeout: int
+        self,
+        run: runner.Run,
+        argv: list[str],
+        env: dict[str, str],
+        timeout: int,
+        wanted: list[dict[str, str]],
     ) -> None:
         try:
+            if wanted:
+                env = env | await self._secret_env(run, wanted)
             await runner.execute(run, argv, env, self.hass.config.config_dir, timeout)
+        except secrets.SecretsError as err:
+            run.stderr.feed(str(err).encode())
+            run.finish(runner.ERROR)
         finally:
             if run.status == runner.RUNNING:
                 run.finish(runner.ERROR)

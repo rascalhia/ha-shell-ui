@@ -54,6 +54,8 @@ const PT = {
   sshR_open_key: "O SSH recusou a chave porque outros usuários podem lê-la.", sshR_denied: "O servidor recusou a chave. Confira o usuário e o authorized_keys.",
   sshR_resolve: "O nome do host não foi encontrado.", sshR_refused: "O host respondeu, mas não há SSH nesta porta.", sshR_unreachable: "O host não respondeu.", sshR_closed: "O servidor fechou a conexão. Se a chave acabou de ser recusada, ele pode bloquear novas tentativas por um tempo: espere um minuto e teste de novo.",
   sshR_other: "A conexão falhou.",
+  secrets: "Segredos", secretsHint: "Vêm do secrets.yaml como variáveis, por exemplo $senha_nas. O valor nunca é salvo no script e aparece como *** na saída.",
+  addSecret: "Adicionar segredo", removeSecret: "Remover segredo", secret: "Segredo", variable: "variável", secretPick: "Escolha", secretGone: "não está no secrets.yaml", noSecrets: "O secrets.yaml está vazio ou não existe.",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -110,6 +112,8 @@ const EN = {
   sshR_open_key: "SSH refused the key because other users can read it.", sshR_denied: "The server refused the key. Check the user and authorized_keys.",
   sshR_resolve: "The host name was not found.", sshR_refused: "The host answered, but there is no SSH on this port.", sshR_unreachable: "The host did not answer.", sshR_closed: "The server closed the connection. If the key was just refused, it may block new attempts for a while: wait a minute and test again.",
   sshR_other: "The connection failed.",
+  secrets: "Secrets", secretsHint: "They come from secrets.yaml as variables, such as $nas_password. The value is never saved in the script and shows as *** in the output.",
+  addSecret: "Add secret", removeSecret: "Remove secret", secret: "Secret", variable: "variable", secretPick: "Choose", secretGone: "not in secrets.yaml", noSecrets: "secrets.yaml is empty or does not exist.",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
@@ -193,6 +197,7 @@ section { display:flex; flex-direction:column; gap:10px; }
 .bar { flex:none; display:flex; gap:8px; justify-content:flex-end; padding:10px 16px;
   border-top:1px solid var(--divider-color); background:var(--card-background-color); }
 .field { display:grid; grid-template-columns:1fr 1fr auto auto; gap:8px; align-items:center; }
+.field.secret { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; }
 .code { display:flex; align-items:center; gap:4px; }
 .code code { flex:1; min-width:0; overflow-wrap:anywhere; font-family:var(--ha-font-family-code,ui-monospace,monospace); font-size:14px; }
 .code small { width:52px; color:var(--secondary-text-color); font-size:13px; }
@@ -222,7 +227,7 @@ dialog p { margin:0 0 14px; } dialog h2 { margin-bottom:10px; }
   .body { grid-template-columns:1fr; } .list { border:0; }
   .app[data-view=list] .detail, .app[data-view=detail] .list { display:none; }
   .two { grid-template-columns:1fr; }
-  .field { grid-template-columns:1fr 1fr; padding-bottom:8px; border-bottom:1px solid var(--divider-color); }
+  .field:not(.secret) { grid-template-columns:1fr 1fr; padding-bottom:8px; border-bottom:1px solid var(--divider-color); }
   .field .ib { justify-self:end; }
 }
 @media (min-width:870px) { .backbtn { display:none; } }
@@ -331,14 +336,14 @@ class ShellUiPanel extends HTMLElement {
       pt: { name_required: "Informe um nome.", content_required: "O script está vazio.", invalid_timeout: "O tempo limite deve ficar entre 0 e 86400 segundos.",
         content_invalid: "O script passa de 100 KB ou tem caracteres inválidos.", invalid_id: "O nome precisa ter letras ou números.",
         id_exists: "Já existe um script com este identificador, ativo ou arquivado", invalid_field: "Use só letras minúsculas, números e _ no parâmetro",
-        duplicate_field: "Parâmetro repetido", already_running: "Este script já está em execução.", missing_field: "Preencha o parâmetro obrigatório",
+        duplicate_field: "Nome de parâmetro ou segredo repetido", secret_required: "Escolha o segredo.", invalid_variable: "Use só letras, números e _ na variável do segredo", secrets_invalid: "Não foi possível ler os segredos", already_running: "Este script já está em execução.", missing_field: "Preencha o parâmetro obrigatório",
         bad_quotes: "Aspas desbalanceadas no comando", run_not_found: "Essa execução não está mais no histórico.", not_loaded: "A integração não está carregada.",
         not_found: "Este script não existe mais.", invalid_file: "O arquivo não é uma exportação válida da Shell UI.", ssh_missing: "O cliente SSH não está instalado.", ssh_key_exists: "Esta chave já existe.", ssh_invalid_host: "Host ou porta inválidos.", ssh_invalid_user: "Usuário inválido.", ssh_no_key: "Escolha uma chave.",
         ssh_unreachable: "Sem resposta SSH", ssh_changed: "A chave deste host mudou", ssh_failed: "O SSH falhou", not_archived: "Arquive o script antes de excluir.", still_running: "Este script ainda está em execução. Interrompa antes de excluir." },
       en: { name_required: "Enter a name.", content_required: "The script is empty.", invalid_timeout: "The timeout must be between 0 and 86400 seconds.",
         content_invalid: "The script is over 100 KB or has invalid characters.", invalid_id: "The name needs letters or numbers.",
         id_exists: "A script with this identifier already exists, active or archived", invalid_field: "Use only lowercase letters, numbers and _ in the parameter",
-        duplicate_field: "Repeated parameter", already_running: "This script is already running.", missing_field: "Fill in the required parameter",
+        duplicate_field: "Repeated parameter or secret name", secret_required: "Choose the secret.", invalid_variable: "Use only letters, numbers and _ in the variable of the secret", secrets_invalid: "The secrets cannot be read", already_running: "This script is already running.", missing_field: "Fill in the required parameter",
         bad_quotes: "Unbalanced quotes in the command", run_not_found: "That run is no longer in the history.", not_loaded: "The integration is not loaded.",
         not_found: "This script no longer exists.", invalid_file: "The file is not a valid Shell UI export.", ssh_missing: "The SSH client is not installed.", ssh_key_exists: "This key already exists.", ssh_invalid_host: "Invalid host or port.", ssh_invalid_user: "Invalid user.", ssh_no_key: "Choose a key.",
         ssh_unreachable: "No SSH answer", ssh_changed: "The key of this host has changed", ssh_failed: "SSH failed", not_archived: "Archive the script before deleting it.", still_running: "This script is still running. Stop it before deleting." },
@@ -572,9 +577,10 @@ class ShellUiPanel extends HTMLElement {
   _setScript(script) {
     this._script = script;
     const src = script || { name: "", description: "", icon: "mdi:console", interpreter: this._state?.interpreters.includes("bash") === false ? "sh" : "bash",
-      content: "", timeout: 60, fields: [], parallel: false, confirm: false, notify: false };
+      content: "", timeout: 60, fields: [], secrets: [], parallel: false, confirm: false, notify: false };
     const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify } = src;
-    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, fields: src.fields.map((f) => ({ ...f })) };
+    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, fields: src.fields.map((f) => ({ ...f })),
+      secrets: src.secrets.map((s) => ({ ...s })) };
     this._clean = JSON.stringify(this._draft);
   }
   async _open(id, tab = "script") {
@@ -655,6 +661,36 @@ class ShellUiPanel extends HTMLElement {
           onclick: () => { d.fields.splice(i, 1); drawFields(); this._renderBar(); } }, icon("mdi:close")));
     }));
     drawFields();
+    d.secrets ||= []; // drafts kept by an older version do not have it
+    const secrets = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
+    const drawSecrets = () => secrets.replaceChildren(...d.secrets.map((s, i) => {
+      const names = this._secretNames || [];
+      const name = h("input", { type: "text", ...raw, value: s.name, placeholder: this.t("variable"), "aria-label": this.t("variable"),
+        oninput: (e) => { s.name = e.target.value; this._renderBar(); } });
+      const auto = (key) => key.replace(/[^A-Za-z0-9_]/g, "_").replace(/^(?=\d)/, "_");
+      return h("div", { class: "field secret" },
+        h("select", { "aria-label": this.t("secret"), onchange: (e) => {
+          // The variable follows the secret until it is edited by hand
+          if (!s.name || s.name === auto(s.secret)) name.value = s.name = auto(e.target.value);
+          s.secret = e.target.value;
+          this._renderBar();
+        } }, !s.secret && h("option", { value: "" }, this.t("secretPick")),
+          s.secret && this._secretNames && !names.includes(s.secret) && h("option", { value: s.secret, selected: true }, `${s.secret} (${this.t("secretGone")})`),
+          s.secret && !this._secretNames && h("option", { value: s.secret, selected: true }, s.secret),
+          names.map((n) => h("option", { value: n, selected: n === s.secret }, n))),
+        name,
+        h("button", { class: "ib", title: this.t("removeSecret"), "aria-label": this.t("removeSecret"),
+          onclick: () => { d.secrets.splice(i, 1); drawSecrets(); this._renderBar(); } }, icon("mdi:close")));
+    }));
+    const addSecret = async () => {
+      if (!(await this._loadSecrets(true))) return;
+      if (!this._secretNames.length) return this._notify(this.t("noSecrets"));
+      d.secrets.push({ name: "", secret: "" });
+      drawSecrets();
+      this._renderBar();
+    };
+    drawSecrets();
+    if (d.secrets.length) this._loadSecrets().then((ok) => ok && secrets.isConnected && drawSecrets());
     const usage = this._script && [["usageAction", `shell_ui.${this._script.id}`], ["usageButton", this._entity()]];
     const versions = [...(this._script?.versions || [])].reverse();
     const check = (key) => h("label", { class: "c" }, h("input", { type: "checkbox", checked: d[key], onchange: set(key, (e) => e.target.checked) }), this.t(key));
@@ -671,6 +707,8 @@ class ShellUiPanel extends HTMLElement {
       h("section", {}, h("h2", {}, this.t("fields")), fields,
         h("div", {}, h("button", { class: "btn", onclick: () => { d.fields.push({ name: "", description: "", default: "", required: false }); drawFields(); this._renderBar(); } },
           icon("mdi:plus"), this.t("addField")))),
+      h("section", {}, h("h2", {}, this.t("secrets")), h("p", { class: "hint" }, this.t("secretsHint")), secrets,
+        h("div", {}, h("button", { class: "btn", onclick: addSecret }, icon("mdi:plus"), this.t("addSecret")))),
       h("section", {}, h("h2", {}, this.t("options")),
         h("div", { class: "two" },
           h("label", { class: "f" }, this.t("timeout"), h("input", { type: "number", min: "0", max: "86400", value: String(d.timeout), oninput: set("timeout", (e) => (e.target.value === "" ? -1 : Number(e.target.value))) })),
@@ -687,6 +725,16 @@ class ShellUiPanel extends HTMLElement {
       this._script && h("div", { class: "acts start" }, h("button", { class: "btn", onclick: () => this._archive(!this._script.archived) },
         this.t(this._script.archived ? "restore" : "archive")),
       this._script.archived && h("button", { class: "btn bad", onclick: () => this._delete() }, this.t("delete")))));
+  }
+  /** Loads the names of the secrets. Values never reach the panel. */
+  async _loadSecrets(report) {
+    try {
+      this._secretNames = await this._ws("secrets");
+      return true;
+    } catch (err) {
+      if (report) this._error(err);
+      return false;
+    }
   }
   _entity() {
     const reg = Object.values(this._hass.entities || {}).find((e) => e.platform === "shell_ui" && this._hass.states[e.entity_id] && e.entity_id === `button.shell_ui_${this._script.id}`);

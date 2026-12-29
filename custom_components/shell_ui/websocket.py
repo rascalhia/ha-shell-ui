@@ -18,6 +18,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_CHANGED
 from .manager import ShellUiError, ShellUiManager
+from .secrets import SecretsError
 
 
 def _command(schema: dict) -> Callable:
@@ -173,6 +174,15 @@ async def ws_import(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
     return await manager.async_import(msg["ids"])
 
 
+@_command({vol.Required("type"): "shell_ui/secrets"})
+async def ws_secrets(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
+    """Return the names only. The values never leave the backend."""
+    try:
+        return sorted(await manager.async_secrets())
+    except SecretsError as err:
+        raise ShellUiError("secrets_invalid", error=str(err)) from None
+
+
 @_command({vol.Required("type"): "shell_ui/ssh"})
 async def ws_ssh(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
     return await manager.ssh.async_info()
@@ -247,6 +257,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_stop,
         ws_import_list,
         ws_import,
+        ws_secrets,
         ws_ssh,
         ws_ssh_keep,
         ws_ssh_create_key,

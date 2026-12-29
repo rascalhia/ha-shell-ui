@@ -94,6 +94,15 @@
     },
     "ssh_changed": {
       "message": "A chave de {host} mudou."
+    },
+    "secret_required": {
+      "message": "Escolha um segredo."
+    },
+    "invalid_variable": {
+      "message": "Variável inválida: {name}. Use letras, números e _."
+    },
+    "secrets_invalid": {
+      "message": "Não foi possível ler os segredos: {error}"
     }
   }
 }
