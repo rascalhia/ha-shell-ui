@@ -93,3 +93,11 @@ async def test_deleting_a_script_erases_its_history(hass, mgr, hass_storage):  #
     await mgr.async_archive("d", True)
     await mgr.async_delete("d")
     assert hass_storage[H]["data"] == {"runs": []}
+
+
+async def test_restart_with_archived_scripts_logs_nothing(hass, mgr, caplog):  # noqa: F811
+    await mgr.async_save({"name": "z", "content": "echo 1"})
+    await mgr.async_archive("z", True)
+    caplog.clear()
+    await restart(hass)
+    assert "Unable to remove unknown service" not in caplog.text

@@ -180,7 +180,7 @@ class ShellUiManager:
         if tasks:
             await asyncio.wait(tasks)
         for script_id in list(self.scripts):
-            self.hass.services.async_remove(DOMAIN, script_id)
+            self._remove_service(script_id)
         await self._store.async_save(self._data())
         await self._history.async_save(self._history_data())
 
@@ -451,10 +451,16 @@ class ShellUiManager:
     # -------------------------------------------------------------- running
 
     @callback
+    def _remove_service(self, script_id: str) -> None:
+        # Archived scripts have no action, and removing it again logs a warning
+        if self.hass.services.has_service(DOMAIN, script_id):
+            self.hass.services.async_remove(DOMAIN, script_id)
+
+    @callback
     def _sync_service(self, script: dict[str, Any]) -> None:
         script_id = script["id"]
         if script["archived"]:
-            self.hass.services.async_remove(DOMAIN, script_id)
+            self._remove_service(script_id)
             return
 
         async def handler(call: ServiceCall) -> ServiceResponse:
