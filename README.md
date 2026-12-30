@@ -2,7 +2,7 @@
 
 Create, edit, run and maintain shell scripts from the Home Assistant UI, without touching `configuration.yaml`.
 
-> **In testing (0.6.0).** The automated tests pass on Home Assistant 2026.2.3 and 2026.10.4. Running, stopping, SSH, actions and updating several machines in sequence have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
+> **In testing (0.6.0).** It is checked every day on the official Home Assistant container, in the oldest supported version (2026.2), the stable one and the beta. Running, stopping, SSH, actions and updating several machines in sequence have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
 
 <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/desktop.png" alt="Shell UI on a desktop: the list of scripts next to the editor" width="800">
 
@@ -12,7 +12,7 @@ Create, edit, run and maintain shell scripts from the Home Assistant UI, without
 
 ## Install
 
-With HACS, add `https://github.com/rascalhia/ha-shell-ui` as a custom repository of type **Integration**, download it and continue from step 2. To install by hand:
+On Home Assistant 2026.11 or newer, go to **Settings > Marketplace > Add from link**, enter `https://github.com/rascalhia/ha-shell-ui`, download it and continue from step 2. On older versions, add the same link to HACS as a custom repository of type **Integration**. To install by hand:
 
 1. Copy `custom_components/shell_ui` to `/config/custom_components/shell_ui`.
 2. Restart Home Assistant.

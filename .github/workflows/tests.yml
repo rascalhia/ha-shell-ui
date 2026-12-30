@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # New versions of Home Assistant come out without any change here
+    - cron: "43 8 * * *"
   workflow_dispatch:
 
 permissions:
@@ -15,17 +18,17 @@ concurrency:
 
 jobs:
   pytest:
-    name: Pytest (HA ${{ matrix.ha }})
+    name: Pytest (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - ha: minimum
+          - name: minimum HA
             python: "3.13"
             requirements: requirements_test_min.txt
-          - ha: current
+          - name: newest HA in the test package
             python: "3.14"
             requirements: requirements_test.txt
     steps:
@@ -53,10 +56,46 @@ jobs:
       # Via stdin so it is checked as a module, which is how HA loads it
       - run: node --input-type=module --check < custom_components/shell_ui/frontend/shell-ui-panel.js
 
+  # The official container, which Home Assistant OS also runs
+  e2e:
+    name: Real HA (${{ matrix.tag }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A beta should warn, not block: it only fails the daily run
+    continue-on-error: ${{ matrix.tag == 'beta' && github.event_name == 'pull_request' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: ["2026.2.3", stable, beta]
+    env:
+      CONFIG: ${{ github.workspace }}/ha-config
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_e2e.txt
+      - run: pip install -r requirements_e2e.txt && playwright install chromium
+      - run: python tests/e2e/check.py "$CONFIG" prepare
+      - name: Start Home Assistant
+        run: >
+          docker run -d --name ha --network host -v "$CONFIG":/config
+          "ghcr.io/home-assistant/home-assistant:${{ matrix.tag }}"
+      - run: python tests/e2e/check.py "$CONFIG" first
+      - run: docker restart -t 120 ha
+      - run: python tests/e2e/check.py "$CONFIG" restarted
+      - run: docker logs ha 2>&1 | python tests/e2e/check.py "$CONFIG" log
+      - name: Show the log
+        if: failure()
+        run: docker logs ha 2>&1 | tail -200
+
   # Sums up the jobs above under the name required by the main branch rule
   tests:
     name: tests
-    needs: [pytest, panel]
+    needs: [pytest, panel, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -65,6 +104,7 @@ jobs:
         env:
           PYTEST: ${{ needs.pytest.result }}
           PANEL: ${{ needs.panel.result }}
+          E2E: ${{ needs.e2e.result }}
         run: |
-          echo "pytest: $PYTEST, panel: $PANEL"
-          [ "$PYTEST" = success ] && [ "$PANEL" = success ]
+          echo "pytest: $PYTEST, panel: $PANEL, e2e: $E2E"
+          [ "$PYTEST" = success ] && [ "$PANEL" = success ] && [ "$E2E" = success ]

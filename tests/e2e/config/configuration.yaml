@@ -1,0 +1,8 @@
+# Used by the end-to-end test, on a disposable Home Assistant
+homeassistant:
+  name: Test
+  country: BR
+default_config:
+shell_command:
+  hello: echo hello | tr a-z A-Z
+  volume: "echo volume {{ volume }}"
