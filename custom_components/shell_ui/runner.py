@@ -16,7 +16,7 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
-from .const import CHECK_TIMEOUT, KILL_GRACE, MAX_OUTPUT, MIN_MASKED
+from .const import CHECK_TIMEOUT, KILL_GRACE, MAX_OUTPUT, MAX_SAVED_OUTPUT, MIN_MASKED
 
 RUNNING = "running"
 OK = "ok"
@@ -51,6 +51,20 @@ class Output:
                         break
         return text
 
+    def dump(self) -> dict[str, Any]:
+        text = self.text()
+        return {
+            "text": text[-MAX_SAVED_OUTPUT:],
+            "truncated": self.truncated or len(text) > MAX_SAVED_OUTPUT,
+        }
+
+    @classmethod
+    def restore(cls, data: dict[str, Any]) -> Output:
+        output = cls()
+        output.feed(data["text"].encode())
+        output.truncated = data["truncated"]
+        return output
+
 
 @dataclass
 class Run:
@@ -67,6 +81,7 @@ class Run:
     stderr: Output = field(default_factory=Output)
     stop_event: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task | None = None
+    output_lost: bool = False
     _start: float = field(default_factory=time.monotonic)
 
     def mask(self, values: Iterable[str]) -> None:
@@ -96,7 +111,34 @@ class Run:
             "stdout": self.stdout.text(),
             "stderr": self.stderr.text(),
             "truncated": self.stdout.truncated or self.stderr.truncated,
+            "output_lost": self.output_lost,
         }
+
+    def dump(self, with_output: bool) -> dict[str, Any]:
+        """Data to restore this run later. Secrets are already hidden in it."""
+        data = self.summary()
+        if with_output and not self.output_lost:
+            data |= {"stdout": self.stdout.dump(), "stderr": self.stderr.dump()}
+        return data
+
+    @classmethod
+    def restore(cls, data: dict[str, Any]) -> Run:
+        started_at = dt_util.parse_datetime(data["started_at"], raise_on_error=True)
+        run = cls(
+            data["script_id"],
+            data["source"],
+            id=data["id"],
+            # Still running when it was saved: the restart interrupted it
+            status=STOPPED if data["status"] == RUNNING else data["status"],
+            returncode=data["returncode"],
+            started_at=started_at,
+            duration=data["duration"],
+            output_lost="stdout" not in data,
+        )
+        if not run.output_lost:
+            run.stdout = Output.restore(data["stdout"])
+            run.stderr = Output.restore(data["stderr"])
+        return run
 
 
 def build_argv(interpreter: str, content: str) -> list[str]:

@@ -1,3 +1,4 @@
-# Each release of this package ships a Home Assistant version (this one: 2026.10.4)
+# Each release of this package ships a Home Assistant version (this one: 2026.10.4).
+# It can fall behind Home Assistant, so tests/e2e checks the current versions.
 pytest-homeassistant-custom-component==0.13.375
 home-assistant-frontend

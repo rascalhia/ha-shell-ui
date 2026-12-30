@@ -2,7 +2,7 @@
 
 Create, edit, run and maintain shell scripts from the Home Assistant UI, without touching `configuration.yaml`.
 
-> **In testing (0.5.0).** The automated tests pass on Home Assistant 2026.2.3 and 2026.10.4. Running, stopping, SSH and actions have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
+> **In testing (0.6.0).** It is checked every day on the official Home Assistant container, in the oldest supported version (2026.2), the stable one and the beta. Running, stopping, SSH, actions and updating several machines in sequence have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
 
 <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/desktop.png" alt="Shell UI on a desktop: the list of scripts next to the editor" width="800">
 
@@ -12,7 +12,7 @@ Create, edit, run and maintain shell scripts from the Home Assistant UI, without
 
 ## Install
 
-With HACS, add `https://github.com/rascalhia/ha-shell-ui` as a custom repository of type **Integration**, download it and continue from step 2. To install by hand:
+On Home Assistant 2026.11 or newer, go to **Settings > Marketplace > Add from link**, enter `https://github.com/rascalhia/ha-shell-ui`, download it and continue from step 2. On older versions, add the same link to HACS as a custom repository of type **Integration**. To install by hand:
 
 1. Copy `custom_components/shell_ui` to `/config/custom_components/shell_ui`.
 2. Restart Home Assistant.
@@ -74,7 +74,7 @@ The import button copies your existing `shell_command` entries and does not chan
 
 Open the menu (three dots) and choose **Select several**:
 
-- **Edit** changes the timeout, simultaneous runs, confirmation or failure notification of all selected scripts.
+- **Edit** changes the timeout, simultaneous runs, confirmation, failure notification or saved output of all selected scripts.
 - **Export** saves the selected scripts to a JSON file, to keep in Git or take to another installation. Use **Import from file** in the same menu to bring it back. Importing over an existing script is optional, and its previous content stays in the versions.
 
 | Select | Edit |
@@ -109,7 +109,9 @@ The private key has no passphrase and is included in Home Assistant backups, so 
 - Archiving disables the action and the button, and can be undone.
 - Only archived scripts can be deleted, from the panel and after a confirmation. This erases the script, its versions, its history and its button, and cannot be undone.
 - The last 20 versions of each script are kept. Past that limit, the oldest one is dropped.
-- The output of the last 10 runs is kept in memory only and is lost on restart. Up to 256 KB of `stdout` and of `stderr` are kept.
+- The last 10 runs of each script are kept after a restart, with status, duration and return code. A run interrupted by the restart shows as stopped.
+- The output is kept in memory only, up to 256 KB of `stdout` and of `stderr`. Turn on **Keep the output after a restart** in a script to also save the last 16 KB of each. Turning it off erases the saved ones.
+- The history is stored in `/config/.storage/shell_ui_history`.
 - A process left in the background should redirect its output: `command >/dev/null 2>&1 &`.
 - Scripts are stored in `/config/.storage/shell_ui`, which is included in Home Assistant backups. Use [secrets](#secrets) instead of writing passwords in them.
 - Removing the integration does not delete that file.

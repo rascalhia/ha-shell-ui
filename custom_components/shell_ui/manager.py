@@ -56,6 +56,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 _FIELD_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
+_NEW_KEYS = {"notify": False, "secrets": [], "keep_output": False}
 _ENV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _TEMPLATE_MARKS = ("{{", "{%", "{#")
 
@@ -139,6 +140,9 @@ class ShellUiManager:
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, DOMAIN, private=True
         )
+        self._history: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}_history", private=True
+        )
         self.scripts: dict[str, dict[str, Any]] = {}
         self.runs: dict[str, deque[runner.Run]] = {}
         self.interpreters: list[str] = []
@@ -146,13 +150,21 @@ class ShellUiManager:
 
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
-        # Scripts saved by older versions do not have these keys
+        # Scripts saved by older versions do not have every key
         self.scripts = {
-            s["id"]: {"notify": False, "secrets": [], **s} for s in data.get("scripts", [])
+            s["id"]: {**_NEW_KEYS, **s} for s in data.get("scripts", [])
         }
 
         def _available() -> list[str]:
             return [i for i in INTERPRETERS if i == "command" or shutil.which(i)]
+
+        history = await self._history.async_load() or {}
+        for data in history.get("runs", []):
+            if script := self.scripts.get(data["script_id"]):
+                run = runner.Run.restore(data)
+                self.runs.setdefault(run.script_id, deque()).append(run)
+                if data["status"] == runner.RUNNING:
+                    script["last_run"] = run.summary()
 
         self.interpreters = await self.hass.async_add_executor_job(_available)
         for script in self.scripts.values():
@@ -168,8 +180,20 @@ class ShellUiManager:
         if tasks:
             await asyncio.wait(tasks)
         for script_id in list(self.scripts):
-            self.hass.services.async_remove(DOMAIN, script_id)
+            self._remove_service(script_id)
         await self._store.async_save(self._data())
+        await self._history.async_save(self._history_data())
+
+    @callback
+    def _history_data(self) -> dict[str, Any]:
+        """Runs, newest first in each script. Outputs only where asked for."""
+        return {
+            "runs": [
+                run.dump(self.scripts[script_id]["keep_output"])
+                for script_id, runs in self.runs.items()
+                for run in runs
+            ]
+        }
 
     @callback
     def _data(self) -> dict[str, Any]:
@@ -257,6 +281,7 @@ class ShellUiManager:
             "parallel": bool(data.get("parallel")),
             "confirm": bool(data.get("confirm")),
             "notify": bool(data.get("notify")),
+            "keep_output": bool(data.get("keep_output")),
             "archived": old["archived"] if old else False,
             "created_at": old["created_at"] if old else now,
             "updated_at": now,
@@ -267,8 +292,16 @@ class ShellUiManager:
     async def _commit(self, scripts: list[dict[str, Any]]) -> None:
         """Store scripts that are already validated."""
         new = [s["id"] for s in scripts if s["id"] not in self.scripts]
+        # Turning the option off also takes the saved outputs out of the file
+        forget = any(
+            self.scripts[s["id"]]["keep_output"] and not s["keep_output"]
+            for s in scripts
+            if s["id"] in self.scripts
+        )
         self.scripts.update({s["id"]: s for s in scripts})
         await self._store.async_save(self._data())
+        if forget:
+            await self._history.async_save(self._history_data())
         for script in scripts:
             self._sync_service(script)
         for script_id in new:
@@ -307,7 +340,7 @@ class ShellUiManager:
         """Change the same options on several scripts."""
         clean: dict[str, Any] = {
             key: bool(changes[key])
-            for key in ("parallel", "confirm", "notify")
+            for key in ("parallel", "confirm", "notify", "keep_output")
             if key in changes
         }
         if "timeout" in changes:
@@ -318,6 +351,8 @@ class ShellUiManager:
         for script in scripts:
             script.update(clean, updated_at=now)
         await self._store.async_save(self._data())
+        if "keep_output" in clean:
+            await self._history.async_save(self._history_data())
         self._changed()
 
     async def async_check(self, interpreter: str, content: str) -> str | None:
@@ -355,6 +390,7 @@ class ShellUiManager:
         del self.scripts[script_id]
         self.runs.pop(script_id, None)
         await self._store.async_save(self._data())
+        await self._history.async_save(self._history_data())
         registry = er.async_get(self.hass)
         if entity_id := registry.async_get_entity_id("button", DOMAIN, script_id):
             registry.async_remove(entity_id)
@@ -415,10 +451,16 @@ class ShellUiManager:
     # -------------------------------------------------------------- running
 
     @callback
+    def _remove_service(self, script_id: str) -> None:
+        # Archived scripts have no action, and removing it again logs a warning
+        if self.hass.services.has_service(DOMAIN, script_id):
+            self.hass.services.async_remove(DOMAIN, script_id)
+
+    @callback
     def _sync_service(self, script: dict[str, Any]) -> None:
         script_id = script["id"]
         if script["archived"]:
-            self.hass.services.async_remove(DOMAIN, script_id)
+            self._remove_service(script_id)
             return
 
         async def handler(call: ServiceCall) -> ServiceResponse:
@@ -517,6 +559,8 @@ class ShellUiManager:
             self._async_execute(run, argv, env, script["timeout"], script["secrets"]),
             f"{DOMAIN} {script_id}",
         )
+        # Saved as running, so that a restart in the middle leaves a trace
+        self._history.async_delay_save(self._history_data, 1)
         self._changed()
         return run
 
@@ -557,6 +601,7 @@ class ShellUiManager:
             if script := self.scripts.get(run.script_id):
                 script["last_run"] = summary
                 self._store.async_delay_save(self._data, 10)
+                self._history.async_delay_save(self._history_data, 10)
                 if script["notify"]:
                     self._notify(script, run)
             if run.status in (runner.ERROR, runner.TIMEOUT):
