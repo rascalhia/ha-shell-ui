@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -15,7 +16,7 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 from homeassistant.util.ulid import ulid_now
 
-from .const import CHECK_TIMEOUT, KILL_GRACE, MAX_OUTPUT
+from .const import CHECK_TIMEOUT, KILL_GRACE, MAX_OUTPUT, MIN_MASKED
 
 RUNNING = "running"
 OK = "ok"
@@ -30,6 +31,7 @@ class Output:
     def __init__(self) -> None:
         self._data = bytearray()
         self.truncated = False
+        self.masks: list[str] = []
 
     def feed(self, chunk: bytes) -> None:
         self._data += chunk
@@ -38,7 +40,16 @@ class Output:
             self.truncated = True
 
     def text(self) -> str:
-        return self._data.decode("utf-8", errors="replace")
+        text = self._data.decode("utf-8", errors="replace")
+        for secret in self.masks:
+            text = text.replace(secret, "***")
+            if self.truncated:
+                # The cut may have left only the end of a secret
+                for start in range(1, len(secret) - MIN_MASKED + 1):
+                    if text.startswith(secret[start:]):
+                        text = "***" + text[len(secret) - start :]
+                        break
+        return text
 
 
 @dataclass
@@ -57,6 +68,12 @@ class Run:
     stop_event: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task | None = None
     _start: float = field(default_factory=time.monotonic)
+
+    def mask(self, values: Iterable[str]) -> None:
+        """Hide these values from everything that shows the output."""
+        found = {v.strip() for v in values if len(v.strip()) >= MIN_MASKED}
+        masks = sorted(found, key=len, reverse=True)
+        self.stdout.masks = self.stderr.masks = masks
 
     def finish(self, status: str) -> None:
         self.status = status

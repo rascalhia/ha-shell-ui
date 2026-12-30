@@ -2,7 +2,7 @@
 
 Create, edit, run and maintain shell scripts from the Home Assistant UI, without touching `configuration.yaml`.
 
-> **In testing (0.4.0).** The automated tests pass on Home Assistant 2026.2.3 and 2026.10.4. Running, stopping, SSH and actions have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
+> **In testing (0.5.0).** The automated tests pass on Home Assistant 2026.2.3 and 2026.10.4. Running, stopping, SSH and actions have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
 
 <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/desktop.png" alt="Shell UI on a desktop: the list of scripts next to the editor" width="800">
 
@@ -44,6 +44,21 @@ The identifier is created from the name and does not change if you rename the sc
 In bash, sh and python3, parameters arrive as environment variables. Use `"$folder"`, with quotes. The value is never interpreted as a command, unless the script itself does so, with `eval` for example.
 
 "Command with template" works like `shell_command` with a template: one line, no pipes, and only the arguments accept `{{ }}`.
+
+## Secrets
+
+Instead of writing a password in a script, keep it in `/config/secrets.yaml` and choose it under **Secrets** in the editor. It arrives as an environment variable:
+
+```bash
+curl -s -H "Authorization: Bearer $nas_token" https://nas.local/api/status
+```
+
+- The script, its versions and the exported file only have the name of the secret. The panel never receives the value.
+- `secrets.yaml` is read on every run, so a new password applies without a restart. If the secret is missing, the script does not run.
+- Values with 4 characters or more show as `***` in the panel, in notifications and in the response of the action. This avoids accidents, but does not stop a script that changes the value before printing it.
+- You can choose the variable name, such as `RESTIC_PASSWORD` for a program that expects it.
+- In "Command with template", the program receives the variable, but `{{ }}` does not.
+- Over SSH, variables do not reach the other machine. Prefer to keep the secret there: a value inside the command can show up in its process list.
 
 ## Import from YAML
 
@@ -96,5 +111,5 @@ The private key has no passphrase and is included in Home Assistant backups, so 
 - The last 20 versions of each script are kept. Past that limit, the oldest one is dropped.
 - The output of the last 10 runs is kept in memory only and is lost on restart. Up to 256 KB of `stdout` and of `stderr` are kept.
 - A process left in the background should redirect its output: `command >/dev/null 2>&1 &`.
-- Scripts are stored in `/config/.storage/shell_ui`, which is included in Home Assistant backups. Avoid writing passwords in them.
+- Scripts are stored in `/config/.storage/shell_ui`, which is included in Home Assistant backups. Use [secrets](#secrets) instead of writing passwords in them.
 - Removing the integration does not delete that file.

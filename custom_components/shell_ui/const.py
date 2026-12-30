@@ -21,6 +21,8 @@ MAX_VERSIONS = 20
 KILL_GRACE = 3
 CHECK_TIMEOUT = 5
 MAX_NOTIFICATION = 800
+# Hiding shorter secrets would garble unrelated output
+MIN_MASKED = 4
 
 EXPORT_FORMAT = "shell_ui"
 EXPORT_VERSION = 1
@@ -33,6 +35,7 @@ EXPORT_KEYS = (
     "content",
     "timeout",
     "fields",
+    "secrets",
     "parallel",
     "confirm",
     "notify",
