@@ -17,6 +17,8 @@ MAX_TIMEOUT = 86400
 MAX_CONTENT = 100_000
 MAX_OUTPUT = 256 * 1024
 MAX_RUNS_PER_SCRIPT = 10
+# Per stream and run, for the outputs kept after a restart
+MAX_SAVED_OUTPUT = 16 * 1024
 MAX_VERSIONS = 20
 KILL_GRACE = 3
 CHECK_TIMEOUT = 5
@@ -39,4 +41,5 @@ EXPORT_KEYS = (
     "parallel",
     "confirm",
     "notify",
+    "keep_output",
 )

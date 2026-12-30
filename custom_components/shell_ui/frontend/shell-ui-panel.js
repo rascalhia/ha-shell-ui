@@ -19,7 +19,7 @@ const PT = {
   save: "Salvar", saved: "Salvo", run: "Executar", saveRun: "Salvar e executar", stop: "Interromper",
   archive: "Arquivar", restore: "Restaurar", archivedNote: "Arquivado: a ação e o botão estão desativados.",
   back: "Voltar", running: "Executando", ok: "Concluído", error: "Erro", timeoutS: "Tempo esgotado", stopped: "Interrompido",
-  never: "Nunca executado", noRuns: "Nenhuma execução desde que o Home Assistant iniciou.",
+  never: "Nunca executado", noRuns: "Nenhuma execução ainda.",
   code: "código", noOutput: "Sem saída", truncated: "Saída longa: só o final foi guardado.", stderr: "Erros (stderr)",
   panel: "painel", action: "ação", button: "botão",
   discard: "Descartar as alterações não salvas?", discardYes: "Descartar", cancel: "Cancelar",
@@ -32,6 +32,8 @@ const PT = {
   recovered: "Rascunho não salvo recuperado.",
   syntaxTitle: "Erro de sintaxe", syntaxFix: "Corrigir", syntaxSave: "Salvar assim mesmo",
   notify: "Notificar no Home Assistant se falhar", notifyHint: "A notificação mostra o final da saída a todos os usuários.",
+  keep_output: "Guardar a saída após reiniciar", keepHint: "Guarda até 16 KB por execução em /config/.storage, que entra nos backups. Evite se o script mostrar senhas.",
+  outputLost: "A saída desta execução não foi guardada. Ligue Guardar a saída após reiniciar para manter as próximas.",
   more: "Mais opções", select: "Selecionar vários", selectAll: "Selecionar todos", selected: "selecionados", edit: "Editar",
   bulkTitle: "Editar {n} scripts", bulkOne: "Editar 1 script", keep: "Não mudar", yes: "Sim", no: "Não", bulkTimeout: "Deixe vazio para não mudar",
   apply: "Aplicar",
@@ -77,7 +79,7 @@ const EN = {
   save: "Save", saved: "Saved", run: "Run", saveRun: "Save and run", stop: "Stop",
   archive: "Archive", restore: "Restore", archivedNote: "Archived: its action and button are disabled.",
   back: "Back", running: "Running", ok: "Finished", error: "Error", timeoutS: "Timed out", stopped: "Stopped",
-  never: "Never run", noRuns: "No runs since Home Assistant started.",
+  never: "Never run", noRuns: "No runs yet.",
   code: "code", noOutput: "No output", truncated: "Long output: only the end was kept.", stderr: "Errors (stderr)",
   panel: "panel", action: "action", button: "button",
   discard: "Discard unsaved changes?", discardYes: "Discard", cancel: "Cancel",
@@ -90,6 +92,8 @@ const EN = {
   recovered: "Unsaved draft recovered.",
   syntaxTitle: "Syntax error", syntaxFix: "Fix it", syntaxSave: "Save anyway",
   notify: "Notify in Home Assistant if it fails", notifyHint: "The notification shows the end of the output to every user.",
+  keep_output: "Keep the output after a restart", keepHint: "Keeps up to 16 KB per run in /config/.storage, which is included in backups. Avoid it if the script shows passwords.",
+  outputLost: "The output of this run was not kept. Turn on Keep the output after a restart to keep the next ones.",
   more: "More options", select: "Select several", selectAll: "Select all", selected: "selected", edit: "Edit",
   bulkTitle: "Edit {n} scripts", bulkOne: "Edit 1 script", keep: "Do not change", yes: "Yes", no: "No", bulkTimeout: "Leave empty to keep the current one",
   apply: "Apply",
@@ -525,7 +529,7 @@ class ShellUiPanel extends HTMLElement {
       h("div", { class: "inner" },
         h("label", { class: "f" }, this.t("timeout"), h("input", { type: "number", min: "0", max: "86400", placeholder: this.t("bulkTimeout"), oninput: (e) => {
           if (e.target.value === "") delete changes.timeout; else changes.timeout = Number(e.target.value);
-        } })), choice("parallel"), choice("confirm"), choice("notify")),
+        } })), choice("parallel"), choice("confirm"), choice("notify"), choice("keep_output")),
       h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(false) }, this.t("cancel")),
         h("button", { class: "btn main", onclick: () => done(true) }, this.t("apply")))]);
     if (!go || !Object.keys(changes).length) return;
@@ -578,9 +582,9 @@ class ShellUiPanel extends HTMLElement {
   _setScript(script) {
     this._script = script;
     const src = script || { name: "", description: "", icon: "mdi:console", interpreter: this._state?.interpreters.includes("bash") === false ? "sh" : "bash",
-      content: "", timeout: 60, fields: [], secrets: [], parallel: false, confirm: false, notify: false };
-    const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify } = src;
-    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, fields: src.fields.map((f) => ({ ...f })),
+      content: "", timeout: 60, fields: [], secrets: [], parallel: false, confirm: false, notify: false, keep_output: false };
+    const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, keep_output } = src;
+    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, keep_output, fields: src.fields.map((f) => ({ ...f })),
       secrets: src.secrets.map((s) => ({ ...s })) };
     this._clean = JSON.stringify(this._draft);
   }
@@ -716,7 +720,8 @@ class ShellUiPanel extends HTMLElement {
         h("div", { class: "two" },
           h("label", { class: "f" }, this.t("timeout"), h("input", { type: "number", min: "0", max: "86400", value: String(d.timeout), oninput: set("timeout", (e) => (e.target.value === "" ? -1 : Number(e.target.value))) })),
           h("label", { class: "f" }, this.t("icon"), h("input", { type: "text", ...raw, value: d.icon, oninput: set("icon") }))),
-        check("parallel"), check("confirm"), check("notify"), h("p", { class: "hint" }, this.t("notifyHint"))),
+        check("parallel"), check("confirm"), check("notify"), h("p", { class: "hint" }, this.t("notifyHint")),
+        check("keep_output"), h("p", { class: "hint" }, this.t("keepHint"))),
       usage && h("section", {}, h("h2", {}, this.t("usage")), ...usage.map(([key, value]) => h("div", { class: "code" }, h("small", {}, this.t(key)), h("code", {}, value),
         h("button", { class: "ib", title: this.t("copy"), "aria-label": `${this.t("copy")} ${value}`, onclick: () => this._copy(value) }, icon("mdi:content-copy"))))),
       versions.length > 0 && h("section", {}, h("h2", {}, this.t("versions")), ...versions.map((v) => h("details", {},
@@ -894,7 +899,7 @@ class ShellUiPanel extends HTMLElement {
       r.stdout && h("div", { class: "code" }, h("pre", { style: "flex:1;min-width:0", tabIndex: 0 }, r.stdout)),
       r.stderr && h("p", { class: "hint" }, this.t("stderr")),
       r.stderr && h("pre", { class: r.status === "ok" ? "" : "err", tabIndex: 0 }, r.stderr),
-      !text && r.status !== "running" && h("p", { class: "hint" }, this.t("noOutput")),
+      !text && r.status !== "running" && h("p", { class: "hint" }, this.t(r.output_lost ? "outputLost" : "noOutput")),
       text && h("div", {}, h("button", { class: "btn", onclick: () => this._copy([r.stdout, r.stderr].filter(Boolean).join("\n")) }, icon("mdi:content-copy"), this.t("copy")))].filter(Boolean));
     const pre = this._outEl.querySelector("pre");
     if (pre) pre.scrollTop = follow ? pre.scrollHeight : pos;
