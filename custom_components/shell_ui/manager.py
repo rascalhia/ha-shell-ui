@@ -45,6 +45,7 @@ from .const import (
     MAX_NOTIFICATION,
     MAX_RUNS_PER_SCRIPT,
     MAX_TIMEOUT,
+    MAX_UNIT,
     MAX_VERSIONS,
     SIGNAL_CHANGED,
     SIGNAL_NEW_SCRIPT,
@@ -56,7 +57,13 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 _FIELD_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
-_NEW_KEYS = {"notify": False, "secrets": [], "keep_output": False}
+_NEW_KEYS = {
+    "notify": False,
+    "secrets": [],
+    "keep_output": False,
+    "sensor": False,
+    "unit": "",
+}
 _ENV_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _TEMPLATE_MARKS = ("{{", "{%", "{#")
 
@@ -282,6 +289,8 @@ class ShellUiManager:
             "confirm": bool(data.get("confirm")),
             "notify": bool(data.get("notify")),
             "keep_output": bool(data.get("keep_output")),
+            "sensor": bool(data.get("sensor")),
+            "unit": str(data.get("unit") or "").strip()[:MAX_UNIT],
             "archived": old["archived"] if old else False,
             "created_at": old["created_at"] if old else now,
             "updated_at": now,

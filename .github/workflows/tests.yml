@@ -46,7 +46,7 @@ jobs:
       - run: python -m pytest
 
   panel:
-    name: Panel syntax
+    name: Panel
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -55,6 +55,7 @@ jobs:
           persist-credentials: false
       # Via stdin so it is checked as a module, which is how HA loads it
       - run: node --input-type=module --check < custom_components/shell_ui/frontend/shell-ui-panel.js
+      - run: node --test tests/panel.test.mjs
 
   # The official container, which Home Assistant OS also runs
   e2e:

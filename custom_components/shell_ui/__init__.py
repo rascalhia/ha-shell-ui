@@ -18,7 +18,7 @@ from .const import DOMAIN, PANEL_URL, STATIC_URL
 from .manager import ShellUiManager
 from .ssh import SshManager
 
-PLATFORMS = [Platform.BUTTON]
+PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 

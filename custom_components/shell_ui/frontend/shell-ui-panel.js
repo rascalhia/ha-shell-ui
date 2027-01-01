@@ -59,6 +59,8 @@ const PT = {
   secrets: "Segredos", secretsHint: "Vêm do secrets.yaml como variáveis, por exemplo $senha_nas. O valor nunca é salvo no script e aparece como *** na saída.",
   addSecret: "Adicionar segredo", removeSecret: "Remover segredo", secret: "Segredo", variable: "variável", secretPick: "Escolha", secretGone: "não está no secrets.yaml", noSecrets: "O secrets.yaml está vazio ou não existe.",
   duplicate: "Duplicar", copyOf: "{name} (cópia)", copyHint: "Cópia ainda não salva. Mude o nome e o que for diferente.",
+  sensor: "Criar um sensor com o resultado", sensorHint: "O valor é a última linha da saída da última execução que deu certo. Todos os usuários podem ver.", unit: "Unidade do sensor, como % ou GB (preencha se o resultado for um número)", usageSensor: "Sensor",
+  diffSame: "Igual ao script atual.", diffHint: "Comparada com o editor: − só nesta versão, + só no atual.", diffSkip: "Mostrar mais {n} linhas iguais", interpreterWas: "Interpretador desta versão:",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -120,6 +122,8 @@ const EN = {
   secrets: "Secrets", secretsHint: "They come from secrets.yaml as variables, such as $nas_password. The value is never saved in the script and shows as *** in the output.",
   addSecret: "Add secret", removeSecret: "Remove secret", secret: "Secret", variable: "variable", secretPick: "Choose", secretGone: "not in secrets.yaml", noSecrets: "secrets.yaml is empty or does not exist.",
   duplicate: "Duplicate", copyOf: "{name} (copy)", copyHint: "This copy is not saved yet. Change the name and whatever is different.",
+  sensor: "Create a sensor with the result", sensorHint: "The value is the last line of the output of the last run that worked. Every user can see it.", unit: "Unit of the sensor, such as % or GB (fill in if the result is a number)", usageSensor: "Sensor",
+  diffSame: "Same as the current script.", diffHint: "Compared with the editor: − only in this version, + only in the current one.", diffSkip: "Show {n} more equal lines", interpreterWas: "Interpreter of this version:",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
@@ -136,6 +140,92 @@ function h(tag, props, ...children) {
   return el;
 }
 const icon = (name) => h("ha-icon", { icon: name, "aria-hidden": "true" });
+
+/* ------------------------------------------------------------- highlighting */
+
+const SHELL_WORDS = new Set("if then elif else fi for while until do done case esac in function select return exit break continue local export readonly declare set unset shift trap source eval exec".split(" "));
+const PYTHON_WORDS = new Set("and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield True False None".split(" "));
+// Coloring is redone on every key, so it is skipped in very long scripts
+const MAX_COLORED = 30000;
+
+const SHELL = /(<<-?[ \t]*(['"]?)(\w+)\2[\s\S]*?\n[ \t]*\3(?=\n|$))|('[^']*'?)|("(?:\\[\s\S]|[^"\\])*"?)|(\\[\s\S])|(\$(?:\{[^}\n]*\}?|\w+|[@*#?$!-]))|(#[^\n]*)|([A-Za-z_][\w-]*)|(\d+)/g;
+const PYTHON = /([rbfuRBFU]{0,2}(?:"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?))|(#[^\n]*)|([A-Za-z_]\w*)|(\d[\w.]*)/g;
+const TEMPLATE = /(\{\{[\s\S]*?(?:\}\}|$)|\{%[\s\S]*?(?:%\}|$))|(\{#[\s\S]*?(?:#\}|$))|('[^'\n]*'?|"[^"\n]*"?)/g;
+const IN_QUOTES = /\\[\s\S]|(\$(?:\{[^}\n]*\}?|\w+|[@*#?$!-]))/g;
+
+/** Splits the code into [text, kind] pieces. Joined, they are the code again. */
+function tokenize(code, interpreter) {
+  const out = [];
+  const add = (text, kind) => text && out.push([text, kind]);
+  const scan = (regex, text, visit) => {
+    let end = 0;
+    regex.lastIndex = 0;
+    for (let m; (m = regex.exec(text)); end = regex.lastIndex) {
+      add(text.slice(end, m.index), "");
+      visit(m);
+    }
+    add(text.slice(end), "");
+  };
+  if (code.length > MAX_COLORED) return [[code, ""]];
+  if (interpreter === "python3") {
+    scan(PYTHON, code, (m) => add(m[0], m[1] ? "str" : m[2] ? "com" : m[4] ? "num" : PYTHON_WORDS.has(m[0]) ? "key" : ""));
+  } else if (interpreter === "command") {
+    scan(TEMPLATE, code, (m) => add(m[0], m[1] ? "var" : m[2] ? "com" : "str"));
+  } else {
+    scan(SHELL, code, (m) => {
+      const before = code[m.index - 1];
+      if (m[5]) {
+        // Variables also work inside double quotes
+        let end = 0;
+        for (const v of m[5].matchAll(IN_QUOTES)) {
+          if (!v[1]) continue;
+          add(m[5].slice(end, v.index), "str");
+          add(v[1], "var");
+          end = v.index + v[1].length;
+        }
+        add(m[5].slice(end), "str");
+      } else if (m[8] && before && !/[\s;&|()]/.test(before)) {
+        add("#", ""); // as in a#b, which is not a comment
+        SHELL.lastIndex = m.index + 1;
+      } else {
+        const word = m[9] && SHELL_WORDS.has(m[9]) && (!before || /[\s;&|()]/.test(before));
+        add(m[0], m[1] || m[4] ? "str" : m[7] ? "var" : m[8] ? "com" : word ? "key" : m[10] ? "num" : "");
+      }
+    });
+  }
+  return out;
+}
+
+/** Line comparison: a list of ["=" | "-" | "+", line]. */
+function diffLines(before, after) {
+  const a = before.split("\n");
+  const b = after.split("\n");
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  const x = a.slice(start, a.length - end);
+  const y = b.slice(start, b.length - end);
+  const out = a.slice(0, start).map((line) => ["=", line]);
+  if (x.length * y.length > 4e6) {
+    // Too much to compare line by line: one block replaced by another
+    out.push(...x.map((line) => ["-", line]), ...y.map((line) => ["+", line]));
+  } else {
+    const w = y.length + 1;
+    const t = new Uint32Array((x.length + 1) * w); // longest common part from i, j on
+    for (let i = x.length - 1; i >= 0; i--)
+      for (let j = y.length - 1; j >= 0; j--)
+        t[i * w + j] = x[i] === y[j] ? t[(i + 1) * w + j + 1] + 1 : Math.max(t[(i + 1) * w + j], t[i * w + j + 1]);
+    let i = 0;
+    let j = 0;
+    while (i < x.length || j < y.length) {
+      if (i < x.length && j < y.length && x[i] === y[j]) out.push(["=", x[i++]]), j++;
+      else if (i < x.length && (j === y.length || t[(i + 1) * w + j] >= t[i * w + j + 1])) out.push(["-", x[i++]]);
+      else out.push(["+", y[j++]]);
+    }
+  }
+  return out.concat(a.slice(a.length - end).map((line) => ["=", line]));
+}
 
 const CSS = `
 :host { display:block; height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px)); color:var(--primary-text-color); background:var(--primary-background-color);
@@ -230,6 +320,26 @@ dialog p { margin:0 0 14px; } dialog h2 { margin-bottom:10px; }
 .note p { margin:0; } p.bad { color:var(--error-color); } p.good { color:var(--success-color,#2e7d32); font-weight:500; }
 .inner + div p { margin:14px 0 8px; } .finger { display:flex; flex-direction:column; } .finger code { overflow-wrap:anywhere; font-family:var(--ha-font-family-code,ui-monospace,monospace); font-size:14px; }
 .cand { overflow-wrap:anywhere; min-width:0; } .cand small { display:block; color:var(--secondary-text-color); font-family:ui-monospace,monospace; }
+:host { --c-key:#7b1fa2; --c-str:#1b6e2d; --c-var:#a34700; --c-com:#616b75; --c-num:#0b5cad; }
+:host([dark]) { --c-key:#d2a8ff; --c-str:#7ee787; --c-var:#ffab70; --c-com:#9aa4af; --c-num:#79c0ff; }
+.editor { display:flex; align-items:flex-start; min-height:300px; height:340px; overflow:auto; resize:vertical; position:relative;
+  background:var(--card-background-color); border:1px solid var(--input-outlined-idle-border-color,var(--divider-color)); border-radius:8px; }
+.editor:focus-within { outline:2px solid var(--primary-color); outline-offset:1px; }
+.editor pre, .editor textarea { margin:0; padding:10px 12px; border:0; border-radius:0; background:none; max-height:none; overflow:hidden; white-space:pre;
+  overflow-wrap:normal; tab-size:2; letter-spacing:0; font-family:var(--ha-font-family-code,ui-monospace,Menlo,Consolas,monospace); font-size:14px; line-height:21px; }
+.editor .nums { position:sticky; left:0; z-index:1; flex:none; min-height:100%; padding:10px 8px; text-align:right; color:var(--secondary-text-color);
+  background:var(--card-background-color); border-right:1px solid var(--divider-color); user-select:none; -webkit-user-select:none; }
+.editor .layer { position:relative; flex:1 0 auto; min-height:100%; }
+.editor .layer pre { min-height:100%; pointer-events:none; }
+.editor textarea { position:absolute; inset:0; width:100%; height:100%; min-height:0; resize:none; outline:none; color:transparent; caret-color:var(--primary-text-color); }
+.editor textarea::selection { background:color-mix(in srgb, var(--primary-color) 35%, transparent); color:transparent; }
+.key { color:var(--c-key); } .str { color:var(--c-str); } .var { color:var(--c-var); } .com { color:var(--c-com); font-style:normal; } .num { color:var(--c-num); }
+.diff { border:1px solid var(--divider-color); border-radius:8px; overflow:auto; max-height:60vh; background:var(--card-background-color);
+  font-family:var(--ha-font-family-code,ui-monospace,monospace); font-size:13px; line-height:1.5; }
+.diff > div { min-width:max-content; }
+.diff code { display:block; white-space:pre; padding:0 12px; font:inherit; }
+.diff .del { background:color-mix(in srgb, var(--error-color) 16%, transparent); } .diff .ins { background:color-mix(in srgb, var(--success-color,#2e7d32) 18%, transparent); }
+.diff button { display:block; width:100%; min-height:40px; padding:0 12px; text-align:left; color:var(--secondary-text-color); font-size:13px; }
 @media (max-width:869px) {
   .body { grid-template-columns:1fr; } .list { border:0; }
   .app[data-view=list] .detail, .app[data-view=detail] .list { display:none; }
@@ -260,6 +370,7 @@ class ShellUiPanel extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    this.toggleAttribute("dark", !!hass.themes?.darkMode);
     if (this._menu) this._menu.hass = hass;
     if (first && this.isConnected) this._start();
   }
@@ -584,9 +695,9 @@ class ShellUiPanel extends HTMLElement {
   _setScript(script) {
     this._script = script;
     const src = script || { name: "", description: "", icon: "mdi:console", interpreter: this._state?.interpreters.includes("bash") === false ? "sh" : "bash",
-      content: "", timeout: 60, fields: [], secrets: [], parallel: false, confirm: false, notify: false, keep_output: false };
-    const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, keep_output } = src;
-    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, keep_output, fields: src.fields.map((f) => ({ ...f })),
+      content: "", timeout: 60, fields: [], secrets: [], parallel: false, confirm: false, notify: false, keep_output: false, sensor: false, unit: "" };
+    const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, keep_output, sensor, unit } = src;
+    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, keep_output, sensor, unit, fields: src.fields.map((f) => ({ ...f })),
       secrets: src.secrets.map((s) => ({ ...s })) };
     this._clean = JSON.stringify(this._draft);
   }
@@ -655,7 +766,26 @@ class ShellUiPanel extends HTMLElement {
     const setHint = () => { hint.textContent = this.t({ command: "hintCommand", python3: "hintPython" }[d.interpreter] || "hintScript"); };
     setHint();
     const raw = { spellcheck: false, autocapitalize: "off", autocomplete: "off", autocorrect: "off" };
-    const area = h("textarea", { ...raw, value: d.content, oninput: set("content"), wrap: "off" });
+    const nums = h("pre", { class: "nums", "aria-hidden": "true" });
+    const colors = h("pre", { "aria-hidden": "true" });
+    const paint = () => {
+      nums.textContent = d.content.split("\n").map((_, i) => i + 1).join("\n");
+      // The space keeps the height of an empty last line
+      colors.replaceChildren(...tokenize(d.content, d.interpreter).map(([text, kind]) => (kind ? h("span", { class: kind }, text) : text)), " ");
+    };
+    const area = h("textarea", { ...raw, value: d.content, oninput: (e) => { set("content")(e); paint(); }, wrap: "off" });
+    area.addEventListener("paste", (e) => {
+      // Chromium takes many seconds to insert thousands of lines by itself
+      const text = e.clipboardData?.getData("text/plain") || "";
+      if (text.length < 20000) return;
+      e.preventDefault();
+      area.setRangeText(text, area.selectionStart, area.selectionEnd, "end");
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // The layer below has the colors and sets the size. The text on top is transparent
+    const editor = h("div", { class: "editor" }, nums, h("div", { class: "layer" }, colors, area));
+    this._area = area;
+    paint();
     const has = this._state?.interpreters || [];
     const fields = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
     const drawFields = () => fields.replaceChildren(...d.fields.map((f, i) => {
@@ -700,18 +830,22 @@ class ShellUiPanel extends HTMLElement {
     };
     drawSecrets();
     if (d.secrets.length) this._loadSecrets().then((ok) => ok && secrets.isConnected && drawSecrets());
-    const usage = this._script && [["usageAction", `shell_ui.${this._script.id}`], ["usageButton", this._entity()]];
+    const unit = h("label", { class: "f", hidden: !d.sensor }, this.t("unit"), h("input", { type: "text", ...raw, maxLength: 20, value: d.unit || "", oninput: set("unit") }));
+    const usage = this._script && [["usageAction", `shell_ui.${this._script.id}`], ["usageButton", this._entity()], ...(this._script.sensor ? [["usageSensor", `sensor.shell_ui_${this._script.id}`]] : [])];
     const versions = [...(this._script?.versions || [])].reverse();
-    const check = (key) => h("label", { class: "c" }, h("input", { type: "checkbox", checked: d[key], onchange: set(key, (e) => e.target.checked) }), this.t(key));
+    const check = (key) => h("label", { class: "c" }, h("input", { type: "checkbox", checked: d[key], onchange: (e) => {
+      set(key, () => e.target.checked)(e);
+      if (key === "sensor") unit.hidden = !d.sensor;
+    } }), this.t(key));
 
     this._scroll.replaceChildren(h("div", { class: "inner" },
       this._script?.archived && h("p", { class: "hint" }, this.t("archivedNote")),
       h("div", { class: "two" },
         h("label", { class: "f" }, this.t("name"), h("input", { type: "text", value: d.name, oninput: set("name") })),
-        h("label", { class: "f" }, this.t("interpreter"), h("select", { onchange: (e) => { set("interpreter")(e); setHint(); } },
+        h("label", { class: "f" }, this.t("interpreter"), h("select", { onchange: (e) => { set("interpreter")(e); setHint(); paint(); } },
           ["bash", "sh", "python3", "command"].map((i) => h("option", { value: i, selected: i === d.interpreter, disabled: !has.includes(i) },
             (i === "command" ? this.t("command") : i) + (has.includes(i) ? "" : ` (${this.t("missing")})`)))))),
-      h("label", { class: "f" }, this.t("content"), area, hint),
+      h("label", { class: "f" }, this.t("content"), editor, hint),
       h("label", { class: "f" }, this.t("description"), h("input", { type: "text", value: d.description, oninput: set("description") })),
       h("section", {}, h("h2", {}, this.t("fields")), fields,
         h("div", {}, h("button", { class: "btn", onclick: () => { d.fields.push({ name: "", description: "", default: "", required: false }); drawFields(); this._renderBar(); } },
@@ -723,11 +857,13 @@ class ShellUiPanel extends HTMLElement {
           h("label", { class: "f" }, this.t("timeout"), h("input", { type: "number", min: "0", max: "86400", value: String(d.timeout), oninput: set("timeout", (e) => (e.target.value === "" ? -1 : Number(e.target.value))) })),
           h("label", { class: "f" }, this.t("icon"), h("input", { type: "text", ...raw, value: d.icon, oninput: set("icon") }))),
         check("parallel"), check("confirm"), check("notify"), h("p", { class: "hint" }, this.t("notifyHint")),
-        check("keep_output"), h("p", { class: "hint" }, this.t("keepHint"))),
+        check("keep_output"), h("p", { class: "hint" }, this.t("keepHint")),
+        check("sensor"), h("p", { class: "hint" }, this.t("sensorHint")), unit),
       usage && h("section", {}, h("h2", {}, this.t("usage")), ...usage.map(([key, value]) => h("div", { class: "code" }, h("small", {}, this.t(key)), h("code", {}, value),
         h("button", { class: "ib", title: this.t("copy"), "aria-label": `${this.t("copy")} ${value}`, onclick: () => this._copy(value) }, icon("mdi:content-copy"))))),
-      versions.length > 0 && h("section", {}, h("h2", {}, this.t("versions")), ...versions.map((v) => h("details", {},
-        h("summary", { style: "min-height:40px;padding:8px 0;cursor:pointer" }, this._date(v.saved_at)), h("pre", {}, v.content),
+      versions.length > 0 && h("section", {}, h("h2", {}, this.t("versions")), ...versions.map((v) => h("details", {
+        ontoggle: (e) => e.target.open && e.target.querySelector(".cmp").replaceChildren(...this._diff(v, d)) },
+        h("summary", { style: "min-height:40px;padding:8px 0;cursor:pointer" }, this._date(v.saved_at)), h("div", { class: "cmp" }),
         h("button", { class: "btn", style: "margin-top:8px", onclick: () => {
           d.content = v.content; d.interpreter = v.interpreter; this._renderEditor(); this._renderBar();
           this._scroll.scrollTop = 0; this._notify(this.t("versionLoaded"), true);
@@ -736,6 +872,41 @@ class ShellUiPanel extends HTMLElement {
         h("button", { class: "btn", onclick: () => this._archive(!this._script.archived) },
         this.t(this._script.archived ? "restore" : "archive")),
       this._script.archived && h("button", { class: "btn bad", onclick: () => this._delete() }, this.t("delete")))));
+  }
+  /** What changed between a previous version and the editor. */
+  _diff(version, draft) {
+    const hint = (text) => h("p", { class: "hint", style: "margin-bottom:8px" }, text);
+    const was = version.interpreter !== draft.interpreter && hint(`${this.t("interpreterWas")} ${version.interpreter}`);
+    const lines = diffLines(version.content, draft.content);
+    if (lines.every(([kind]) => kind === "=")) return [hint(this.t("diffSame")), was].filter(Boolean);
+    const row = ([kind, text]) => h("code", { class: { "-": "del", "+": "ins" }[kind] || "" }, `${{ "-": "−", "+": "+" }[kind] || " "} ${text}`);
+    const near = lines.map(() => false);
+    lines.forEach(([kind], i) => { if (kind !== "=") near.fill(true, Math.max(0, i - 2), i + 3); });
+    const body = h("div");
+    for (let i = 0; i < lines.length; ) {
+      let end = i + 1;
+      while (end < lines.length && near[end] === near[i]) end++;
+      const rows = lines.slice(i, end);
+      if (near[i] || rows.length < 3) body.append(...rows.map(row));
+      else {
+        const more = h("button", { onclick: () => more.replaceWith(...rows.map(row)) }, `⋯ ${this.t("diffSkip").replace("{n}", rows.length)}`);
+        body.append(more);
+      }
+      i = end;
+    }
+    return [hint(this.t("diffHint")), was, h("div", { class: "diff", tabIndex: 0 }, body)].filter(Boolean);
+  }
+  /** Selects the line of a syntax error, when the message has it. */
+  _goToLine(error) {
+    const lines = this._area.value.split("\n");
+    // An unfinished block is reported after the last line
+    const line = Math.min(Number(/line (\d+)/.exec(error)?.[1]), lines.length);
+    if (!line) return;
+    const start = lines.slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0);
+    this._scroll.scrollTop = 0;
+    this._area.closest(".editor").scrollTop = Math.max(0, (line - 4) * 21);
+    this._area.focus({ preventScroll: true });
+    this._area.setSelectionRange(start, start + lines[line - 1].length);
   }
   /** Loads the names of the secrets. Values never reach the panel. */
   async _loadSecrets(report) {
@@ -758,9 +929,11 @@ class ShellUiPanel extends HTMLElement {
     if (this._script && this._script.content === content && this._script.interpreter === interpreter) return true;
     const error = await this._ws("check", { interpreter, content });
     if (!error) return true;
-    return this._dialog((done) => [h("h2", {}, this.t("syntaxTitle")), h("pre", { class: "err wrap", tabIndex: 0 }, error),
+    const go = await this._dialog((done) => [h("h2", {}, this.t("syntaxTitle")), h("pre", { class: "err wrap", tabIndex: 0 }, error),
       h("div", { class: "acts" }, h("button", { class: "btn", onclick: () => done(true) }, this.t("syntaxSave")),
         h("button", { class: "btn main", onclick: () => done(false) }, this.t("syntaxFix")))]);
+    if (!go) this._goToLine(error);
+    return go;
   }
   async _save() {
     try {
