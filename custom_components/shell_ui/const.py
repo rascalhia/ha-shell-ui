@@ -20,6 +20,10 @@ MAX_RUNS_PER_SCRIPT = 10
 # Per stream and run, for the outputs kept after a restart
 MAX_SAVED_OUTPUT = 16 * 1024
 MAX_VERSIONS = 20
+# Home Assistant does not accept longer states
+MAX_STATE = 255
+MAX_SENSOR_OUTPUT = 4096
+MAX_UNIT = 20
 KILL_GRACE = 3
 CHECK_TIMEOUT = 5
 MAX_NOTIFICATION = 800
@@ -42,4 +46,6 @@ EXPORT_KEYS = (
     "confirm",
     "notify",
     "keep_output",
+    "sensor",
+    "unit",
 )

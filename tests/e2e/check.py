@@ -162,6 +162,13 @@ async def first(ha: HomeAssistant) -> None:
         await asyncio.sleep(0.5)
     expect("button", state["attributes"]["last_status"], "ok")
 
+    data = {"name": "Number", "content": "echo text; echo 42.5", "sensor": True, "unit": "%"}
+    await ha.call("save", data=data)
+    await ha.action("number")
+    state = await ha.state("sensor.shell_ui_number")
+    found = (state["state"], state["attributes"]["state_class"])
+    expect("sensor", found, ("42.5", "measurement"))
+
     data = {"name": "Slow", "content": "sleep 60 & echo started; wait", "timeout": 0}
     await ha.call("save", data=data)
     run = await ha.call("run", script_id="slow")
@@ -196,6 +203,9 @@ async def restarted(ha: HomeAssistant) -> None:
     script = await ha.call("get", script_id="test_bash")
     run = await ha.call("output", run_id=script["last_run"]["id"])
     expect("output after the restart", run["stdout"], "1 me\n2 me\n***\n")
+    # The output was not kept, so the value comes from Home Assistant itself
+    state = await ha.state("sensor.shell_ui_number")
+    expect("sensor after the restart", state["state"], "42.5")
     expect("action after the restart", (await ha.action("hello"))["stdout"], "HELLO")
 
 

@@ -2,7 +2,7 @@
 
 Create, edit, run and maintain shell scripts from the Home Assistant UI, without touching `configuration.yaml`.
 
-> **In testing (0.7.0).** It is checked every day on the official Home Assistant container, in the oldest supported version (2026.2), the stable one and the beta. Running, stopping, SSH, actions and updating several machines in sequence have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
+> **In testing (0.8.0).** It is checked every day on the official Home Assistant container, in the oldest supported version (2026.2), the stable one and the beta. Running, stopping, SSH, actions and updating several machines in sequence have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
 
 <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/desktop.png" alt="Shell UI on a desktop: the list of scripts next to the editor" width="800">
 
@@ -24,6 +24,7 @@ The panel appears in the sidebar, for administrators only. It is available in En
 
 - **Action:** each script becomes `shell_ui.<identifier>`, with `stdout`, `stderr` and `returncode` in the response.
 - **Button:** each script becomes `button.shell_ui_<identifier>`, with the result of the last run in its attributes. The button uses the default values of the parameters.
+- **Sensor (optional):** turn on **Create a sensor with the result** in a script to get `sensor.shell_ui_<identifier>`, for charts and triggers. See [Result as a sensor](#result-as-a-sensor).
 - **Event:** when a run ends, `shell_ui_finished` is fired with `script_id`, `status` and `returncode`. The status is `ok`, `error`, `timeout` or `stopped`.
 
 ```yaml
@@ -59,6 +60,20 @@ curl -s -H "Authorization: Bearer $nas_token" https://nas.local/api/status
 - You can choose the variable name, such as `RESTIC_PASSWORD` for a program that expects it.
 - In "Command with template", the program receives the variable, but `{{ }}` does not.
 - Over SSH, variables do not reach the other machine. Prefer to keep the secret there: a value inside the command can show up in its process list.
+
+## Result as a sensor
+
+The value of the sensor is the last line printed by the last run that worked, so finish the script with the value you want:
+
+```bash
+df -P /media | awk 'NR==2 {print $5+0}'
+```
+
+- Fill in the unit, such as `%`, if the result is a number. Home Assistant then draws a chart and keeps long-term statistics. With a unit, a result that is not a number shows as unknown.
+- If a run fails, the sensor keeps the previous value, and the `last_status` attribute shows the failure.
+- The `output` attribute has the last 4 KB of the output, for templates. It is not recorded, and is empty after a restart unless the script keeps its output.
+- The sensor does not run the script. Use an automation for that, for example every 30 minutes.
+- Every Home Assistant user can see the value.
 
 ## Import from YAML
 

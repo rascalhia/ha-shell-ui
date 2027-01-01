@@ -59,6 +59,7 @@ const PT = {
   secrets: "Segredos", secretsHint: "Vêm do secrets.yaml como variáveis, por exemplo $senha_nas. O valor nunca é salvo no script e aparece como *** na saída.",
   addSecret: "Adicionar segredo", removeSecret: "Remover segredo", secret: "Segredo", variable: "variável", secretPick: "Escolha", secretGone: "não está no secrets.yaml", noSecrets: "O secrets.yaml está vazio ou não existe.",
   duplicate: "Duplicar", copyOf: "{name} (cópia)", copyHint: "Cópia ainda não salva. Mude o nome e o que for diferente.",
+  sensor: "Criar um sensor com o resultado", sensorHint: "O valor é a última linha da saída da última execução que deu certo. Todos os usuários podem ver.", unit: "Unidade do sensor, como % ou GB (preencha se o resultado for um número)", usageSensor: "Sensor",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -120,6 +121,7 @@ const EN = {
   secrets: "Secrets", secretsHint: "They come from secrets.yaml as variables, such as $nas_password. The value is never saved in the script and shows as *** in the output.",
   addSecret: "Add secret", removeSecret: "Remove secret", secret: "Secret", variable: "variable", secretPick: "Choose", secretGone: "not in secrets.yaml", noSecrets: "secrets.yaml is empty or does not exist.",
   duplicate: "Duplicate", copyOf: "{name} (copy)", copyHint: "This copy is not saved yet. Change the name and whatever is different.",
+  sensor: "Create a sensor with the result", sensorHint: "The value is the last line of the output of the last run that worked. Every user can see it.", unit: "Unit of the sensor, such as % or GB (fill in if the result is a number)", usageSensor: "Sensor",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
@@ -584,9 +586,9 @@ class ShellUiPanel extends HTMLElement {
   _setScript(script) {
     this._script = script;
     const src = script || { name: "", description: "", icon: "mdi:console", interpreter: this._state?.interpreters.includes("bash") === false ? "sh" : "bash",
-      content: "", timeout: 60, fields: [], secrets: [], parallel: false, confirm: false, notify: false, keep_output: false };
-    const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, keep_output } = src;
-    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, keep_output, fields: src.fields.map((f) => ({ ...f })),
+      content: "", timeout: 60, fields: [], secrets: [], parallel: false, confirm: false, notify: false, keep_output: false, sensor: false, unit: "" };
+    const { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, keep_output, sensor, unit } = src;
+    this._draft = { name, description, icon: ic, interpreter, content, timeout, parallel, confirm, notify, keep_output, sensor, unit, fields: src.fields.map((f) => ({ ...f })),
       secrets: src.secrets.map((s) => ({ ...s })) };
     this._clean = JSON.stringify(this._draft);
   }
@@ -700,9 +702,13 @@ class ShellUiPanel extends HTMLElement {
     };
     drawSecrets();
     if (d.secrets.length) this._loadSecrets().then((ok) => ok && secrets.isConnected && drawSecrets());
-    const usage = this._script && [["usageAction", `shell_ui.${this._script.id}`], ["usageButton", this._entity()]];
+    const unit = h("label", { class: "f", hidden: !d.sensor }, this.t("unit"), h("input", { type: "text", ...raw, maxLength: 20, value: d.unit || "", oninput: set("unit") }));
+    const usage = this._script && [["usageAction", `shell_ui.${this._script.id}`], ["usageButton", this._entity()], ...(this._script.sensor ? [["usageSensor", `sensor.shell_ui_${this._script.id}`]] : [])];
     const versions = [...(this._script?.versions || [])].reverse();
-    const check = (key) => h("label", { class: "c" }, h("input", { type: "checkbox", checked: d[key], onchange: set(key, (e) => e.target.checked) }), this.t(key));
+    const check = (key) => h("label", { class: "c" }, h("input", { type: "checkbox", checked: d[key], onchange: (e) => {
+      set(key, () => e.target.checked)(e);
+      if (key === "sensor") unit.hidden = !d.sensor;
+    } }), this.t(key));
 
     this._scroll.replaceChildren(h("div", { class: "inner" },
       this._script?.archived && h("p", { class: "hint" }, this.t("archivedNote")),
@@ -723,7 +729,8 @@ class ShellUiPanel extends HTMLElement {
           h("label", { class: "f" }, this.t("timeout"), h("input", { type: "number", min: "0", max: "86400", value: String(d.timeout), oninput: set("timeout", (e) => (e.target.value === "" ? -1 : Number(e.target.value))) })),
           h("label", { class: "f" }, this.t("icon"), h("input", { type: "text", ...raw, value: d.icon, oninput: set("icon") }))),
         check("parallel"), check("confirm"), check("notify"), h("p", { class: "hint" }, this.t("notifyHint")),
-        check("keep_output"), h("p", { class: "hint" }, this.t("keepHint"))),
+        check("keep_output"), h("p", { class: "hint" }, this.t("keepHint")),
+        check("sensor"), h("p", { class: "hint" }, this.t("sensorHint")), unit),
       usage && h("section", {}, h("h2", {}, this.t("usage")), ...usage.map(([key, value]) => h("div", { class: "code" }, h("small", {}, this.t(key)), h("code", {}, value),
         h("button", { class: "ib", title: this.t("copy"), "aria-label": `${this.t("copy")} ${value}`, onclick: () => this._copy(value) }, icon("mdi:content-copy"))))),
       versions.length > 0 && h("section", {}, h("h2", {}, this.t("versions")), ...versions.map((v) => h("details", {},
