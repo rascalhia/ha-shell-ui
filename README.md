@@ -38,6 +38,8 @@ actions:
       message: "{{ result.stdout }}"
 ```
 
+The editor shows line numbers and colors. **Previous versions**, at the end of it, shows what changed since each version and can load it back.
+
 The identifier is created from the name and does not change if you rename the script.
 
 ## Parameters
@@ -114,7 +116,7 @@ The private key has no passphrase and is included in Home Assistant backups, so 
 
 ## Catching errors
 
-- **When saving**, the panel checks the syntax of the script without running it. You can fix the error or save anyway.
+- **When saving**, the panel checks the syntax of the script without running it. You can fix the error, and the editor goes to its line, or save anyway.
 - **When running**, turn on **Notify in Home Assistant if it fails** to get a notification with the end of the output. It goes away once the script works again. Every Home Assistant user can see it, so avoid it in scripts that print passwords.
 
 <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/syntax.png" alt="Syntax error shown before saving" width="240">
