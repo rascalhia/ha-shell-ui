@@ -58,6 +58,7 @@ const PT = {
   sshR_other: "A conexão falhou.",
   secrets: "Segredos", secretsHint: "Vêm do secrets.yaml como variáveis, por exemplo $senha_nas. O valor nunca é salvo no script e aparece como *** na saída.",
   addSecret: "Adicionar segredo", removeSecret: "Remover segredo", secret: "Segredo", variable: "variável", secretPick: "Escolha", secretGone: "não está no secrets.yaml", noSecrets: "O secrets.yaml está vazio ou não existe.",
+  duplicate: "Duplicar", copyOf: "{name} (cópia)", copyHint: "Cópia ainda não salva. Mude o nome e o que for diferente.",
   importGo: "Importar", already: "já existe", failed: "Não deu certo",
 };
 const EN = {
@@ -118,6 +119,7 @@ const EN = {
   sshR_other: "The connection failed.",
   secrets: "Secrets", secretsHint: "They come from secrets.yaml as variables, such as $nas_password. The value is never saved in the script and shows as *** in the output.",
   addSecret: "Add secret", removeSecret: "Remove secret", secret: "Secret", variable: "variable", secretPick: "Choose", secretGone: "not in secrets.yaml", noSecrets: "secrets.yaml is empty or does not exist.",
+  duplicate: "Duplicate", copyOf: "{name} (copy)", copyHint: "This copy is not saved yet. Change the name and whatever is different.",
   importGo: "Import", already: "already exists", failed: "That didn't work",
 };
 
@@ -730,7 +732,8 @@ class ShellUiPanel extends HTMLElement {
           d.content = v.content; d.interpreter = v.interpreter; this._renderEditor(); this._renderBar();
           this._scroll.scrollTop = 0; this._notify(this.t("versionLoaded"), true);
         } }, this.t("loadVersion"))))),
-      this._script && h("div", { class: "acts start" }, h("button", { class: "btn", onclick: () => this._archive(!this._script.archived) },
+      this._script && h("div", { class: "acts start" }, h("button", { class: "btn", onclick: () => this._leave(() => this._duplicate()) }, this.t("duplicate")),
+        h("button", { class: "btn", onclick: () => this._archive(!this._script.archived) },
         this.t(this._script.archived ? "restore" : "archive")),
       this._script.archived && h("button", { class: "btn bad", onclick: () => this._delete() }, this.t("delete")))));
   }
@@ -775,6 +778,19 @@ class ShellUiPanel extends HTMLElement {
       this._error(err);
       return false;
     }
+  }
+  /** Opens a new, unsaved script filled in with a copy of this one. */
+  async _duplicate() {
+    const { name } = this._script;
+    this._setScript(this._script); // the saved one, without discarded changes
+    const copy = { ...this._draft, name: this.t("copyOf").replace("{name}", () => name) };
+    await this._open("");
+    this._draft = copy;
+    this._renderDetail();
+    this._notify(this.t("copyHint"), true);
+    const input = this._scroll.querySelector("input[type=text]");
+    input.focus();
+    input.select();
   }
   async _delete() {
     const { id, name } = this._script;

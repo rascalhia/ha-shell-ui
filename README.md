@@ -2,7 +2,7 @@
 
 Create, edit, run and maintain shell scripts from the Home Assistant UI, without touching `configuration.yaml`.
 
-> **In testing (0.6.0).** It is checked every day on the official Home Assistant container, in the oldest supported version (2026.2), the stable one and the beta. Running, stopping, SSH, actions and updating several machines in sequence have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
+> **In testing (0.7.0).** It is checked every day on the official Home Assistant container, in the oldest supported version (2026.2), the stable one and the beta. Running, stopping, SSH, actions and updating several machines in sequence have also worked on a real installation, but long-term use has not been validated yet. Keep your `shell_command` entries in YAML until you have checked each script.
 
 <img src="https://raw.githubusercontent.com/rascalhia/ha-shell-ui/main/docs/images/desktop.png" alt="Shell UI on a desktop: the list of scripts next to the editor" width="800">
 
@@ -71,6 +71,8 @@ The import button copies your existing `shell_command` entries and does not chan
 `!secret` values used in a command are copied already resolved.
 
 ## Manage several scripts
+
+To create a script similar to another one, open it and choose **Duplicate** at the end of the editor. Everything is copied except previous versions and run history, and nothing is saved until you choose **Save**.
 
 Open the menu (three dots) and choose **Select several**:
 

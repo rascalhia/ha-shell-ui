@@ -199,7 +199,7 @@ async def restarted(ha: HomeAssistant) -> None:
     expect("action after the restart", (await ha.action("hello"))["stdout"], "HELLO")
 
 
-async def panel(ha: HomeAssistant) -> None:
+async def panel(ha: HomeAssistant, stage: str) -> None:
     """Open the panel in a browser and run a script in it."""
     tokens = {**ha.auth, "hassUrl": URL, "clientId": f"{URL}/", "expires": 9e15}
     storage = json.dumps(json.dumps(tokens))
@@ -220,10 +220,22 @@ async def panel(ha: HomeAssistant) -> None:
             await root.get_by_role("tab", name="Runs").click()
             await root.get_by_role("button", name="Run", exact=True).click()
             await root.locator("pre", has_text="HELLO").wait_for(timeout=20000)
+            await root.get_by_role("tab", name="Script").click()
+            await root.get_by_role("button", name="Duplicate", exact=True).click()
+            name = root.get_by_label("Name", exact=True)
+            expect("name of the copy", await name.input_value(), "Hello (copy)")
+            await name.fill(f"Copy {stage}")
+            await root.get_by_role("button", name="Save", exact=True).click()
+            await root.get_by_text(f"shell_ui.copy_{stage}", exact=True).first.wait_for()
         except Exception:
             await page.screenshot(path="panel.png")
             raise
-        expect("panel runs a script", errors, [])
+        expect("panel runs and duplicates a script", errors, [])
+        keys = ("interpreter", "content", "timeout", "parallel", "fields", "secrets")
+        original = await ha.call("get", script_id="hello")
+        copy = await ha.call("get", script_id=f"copy_{stage}")
+        expect("copy", [copy[k] for k in keys], [original[k] for k in keys])
+        expect("copy without history", (copy["versions"], copy["last_run"]), ([], None))
         missing = await page.evaluate(
             "['ha-icon', 'ha-menu-button'].filter((x) => !customElements.get(x))"
         )
@@ -271,7 +283,7 @@ async def main() -> None:
             await asyncio.sleep(1)
         print(f"--- Home Assistant {info['version']}, {stage}")
         await (first if stage == "first" else restarted)(ha)
-        await panel(ha)
+        await panel(ha, stage)
 
 
 asyncio.run(main())
