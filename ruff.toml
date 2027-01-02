@@ -10,7 +10,7 @@ ignore = ["ASYNC109"]
 [lint.per-file-ignores]
 # Fixtures are imported from test_shell_ui.py and then used as arguments, and the
 # tests may block the event loop for an instant
-"tests/*" = ["ASYNC221", "ASYNC230", "F811"]
+"tests/*" = ["ASYNC2", "F811"]
 
 [lint.isort]
 force-sort-within-sections = true
