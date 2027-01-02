@@ -1,7 +1,8 @@
 from pathlib import Path
 
-import custom_components
 import pytest
+
+import custom_components
 
 custom_components.__path__ = [str(Path(__file__).parents[1] / "custom_components")]
 

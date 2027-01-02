@@ -1,0 +1,18 @@
+# HA 2026.2, the minimum supported version, runs on Python 3.13
+target-version = "py313"
+line-length = 100
+
+[lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP", "ASYNC", "SIM", "RUF100"]
+# The functions that take a timeout stop the process themselves when it runs out
+ignore = ["ASYNC109"]
+
+[lint.per-file-ignores]
+# Fixtures are imported from test_shell_ui.py and then used as arguments, and the
+# tests may block the event loop for an instant
+"tests/*" = ["ASYNC2", "F811"]
+
+[lint.isort]
+force-sort-within-sections = true
+combine-as-imports = true
+known-first-party = ["custom_components", "tests"]

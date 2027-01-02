@@ -1,4 +1,5 @@
 name: Tests
+# The panel and a real Home Assistant. The Python tests are in validation.yml.
 
 on:
   push:
@@ -17,34 +18,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pytest:
-    name: Pytest (${{ matrix.name }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: minimum HA
-            python: "3.13"
-            requirements: requirements_test_min.txt
-          - name: newest HA in the test package
-            python: "3.14"
-            requirements: requirements_test.txt
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-          cache-dependency-path: ${{ matrix.requirements }}
-      - run: pip install -r ${{ matrix.requirements }}
-      # The SSH tests connect to a real server on localhost
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq openssh-server
-      - run: python -m pytest
-
   panel:
     name: Panel
     runs-on: ubuntu-latest
@@ -96,16 +69,15 @@ jobs:
   # Sums up the jobs above under the name required by the main branch rule
   tests:
     name: tests
-    needs: [pytest, panel, e2e]
+    needs: [panel, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Check that everything passed
         env:
-          PYTEST: ${{ needs.pytest.result }}
           PANEL: ${{ needs.panel.result }}
           E2E: ${{ needs.e2e.result }}
         run: |
-          echo "pytest: $PYTEST, panel: $PANEL, e2e: $E2E"
-          [ "$PYTEST" = success ] && [ "$PANEL" = success ] && [ "$E2E" = success ]
+          echo "panel: $PANEL, e2e: $E2E"
+          [ "$PANEL" = success ] && [ "$E2E" = success ]

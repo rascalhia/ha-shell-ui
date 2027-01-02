@@ -41,9 +41,7 @@ class HomeAssistant:
         headers = {}
         if self.auth:
             headers["Authorization"] = f"Bearer {self.auth['access_token']}"
-        async with self.session.request(
-            method, URL + path, headers=headers, **kwargs
-        ) as response:
+        async with self.session.request(method, URL + path, headers=headers, **kwargs) as response:
             if response.status >= 400:
                 raise SystemExit(f"{path}: {response.status} {await response.text()}")
             return await response.json()
@@ -87,9 +85,7 @@ class HomeAssistant:
     async def connect(self) -> None:
         self.ws = await self.session.ws_connect(f"{URL}/api/websocket")
         await self.ws.receive_json()
-        await self.ws.send_json(
-            {"type": "auth", "access_token": self.auth["access_token"]}
-        )
+        await self.ws.send_json({"type": "auth", "access_token": self.auth["access_token"]})
         expect("websocket login", (await self.ws.receive_json())["type"], "auth_ok")
 
     async def call(self, kind: str, **data):
@@ -119,9 +115,7 @@ class HomeAssistant:
 
 
 async def first(ha: HomeAssistant) -> None:
-    flow = await ha.http(
-        "POST", "/api/config/config_entries/flow", json={"handler": "shell_ui"}
-    )
+    flow = await ha.http("POST", "/api/config/config_entries/flow", json={"handler": "shell_ui"})
     path = f"/api/config/config_entries/flow/{flow['flow_id']}"
     done = await ha.http("POST", path, json={})
     expect("set up from the UI", done["type"], "create_entry")
@@ -134,7 +128,10 @@ async def first(ha: HomeAssistant) -> None:
     for interpreter, content in (
         ("bash", 'for i in 1 2; do echo "$i $who"; done; echo "$token"; [[ 1 == 1 ]]'),
         ("sh", 'for i in 1 2; do echo "$i $who"; done; echo "$token"'),
-        ("python3", "import os\nfor i in 1, 2: print(i, os.environ['who'])\nprint(os.environ['token'])"),
+        (
+            "python3",
+            "import os\nfor i in 1, 2: print(i, os.environ['who'])\nprint(os.environ['token'])",
+        ),
     ):
         expect(
             f"{interpreter} syntax check",

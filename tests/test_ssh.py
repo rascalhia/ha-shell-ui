@@ -89,7 +89,9 @@ async def test_first_connection(hass, ssh, server):
     assert (await check())["reason"] == "unknown_host"
 
     scan = await ssh.async_scan(HOST, port)
-    real = subprocess.run(["ssh-keygen", "-lf", folder / "key.pub"], capture_output=True, text=True).stdout
+    real = subprocess.run(
+        ["ssh-keygen", "-lf", folder / "key.pub"], capture_output=True, text=True
+    ).stdout
     assert scan["status"] == "new" and scan["keys"][0]["fingerprint"] in real
     await ssh.async_trust(HOST, port, scan["keys"], False)
     assert (await ssh.async_scan(HOST, port))["status"] == "known"
@@ -118,7 +120,9 @@ async def test_changed_key_is_never_replaced_silently(hass, ssh, server, tmp_pat
     port, _ = server
     kind, old = keygen(tmp_path / "old")
     ssh.dir.mkdir()
-    ssh.known_hosts.write_text(f"# mine\n[{HOST}]:{port},[other]:{port} {kind} {old}\nkeep {kind} {old}")
+    ssh.known_hosts.write_text(
+        f"# mine\n[{HOST}]:{port},[other]:{port} {kind} {old}\nkeep {kind} {old}"
+    )
     scan = await ssh.async_scan(HOST, port)
     assert scan["status"] == "changed"
     before = ssh.known_hosts.read_text()
@@ -137,7 +141,9 @@ async def test_keep_entries_from_home(hass, ssh, tmp_path):
     kind, key = keygen(tmp_path / "a")
     (ssh.home / "known_hosts").write_text(f"web,10.0.0.2 {kind} {key}\n[nas]:2222 {kind} {key}\n")
     # A hashed entry, as Debian writes them
-    subprocess.run(["ssh-keygen", "-q", "-H", "-f", ssh.home / "known_hosts"], check=True, capture_output=True)
+    subprocess.run(
+        ["ssh-keygen", "-q", "-H", "-f", ssh.home / "known_hosts"], check=True, capture_output=True
+    )
     with (ssh.home / "known_hosts").open("a") as file:
         file.write(f"plain {kind} {key}\n")
     info = await ssh.async_info()
@@ -150,9 +156,17 @@ async def test_keep_entries_from_home(hass, ssh, tmp_path):
     assert await ssh.async_keep() == 0
 
 
-@pytest.mark.parametrize(("host", "port", "user"), [
-    ("-oProxyCommand=id", 22, "root"), ("a b", 22, "root"), ("a", 0, "root"), ("a", 22, "-l"), ("a;id", 22, "root"), ("", 22, "root"),
-])
+@pytest.mark.parametrize(
+    ("host", "port", "user"),
+    [
+        ("-oProxyCommand=id", 22, "root"),
+        ("a b", 22, "root"),
+        ("a", 0, "root"),
+        ("a", 22, "-l"),
+        ("a;id", 22, "root"),
+        ("", 22, "root"),
+    ],
+)
 async def test_rejects_options_disguised_as_hosts(hass, ssh, host, port, user):
     ssh.dir.mkdir()
     keygen(ssh.dir / "k")
@@ -165,26 +179,34 @@ async def test_rejects_options_disguised_as_hosts(hass, ssh, host, port, user):
 
 async def test_trust_rejects_malformed_keys(hass, ssh, tmp_path):
     kind, key = keygen(tmp_path / "a")
-    for bad in ({"type": "ssh-rsa", "key": key}, {"type": f"{kind}\nx", "key": key}, {"type": kind, "key": key + "\nevil"}, {}):
+    for bad in (
+        {"type": "ssh-rsa", "key": key},
+        {"type": f"{kind}\nx", "key": key},
+        {"type": kind, "key": key + "\nevil"},
+        {},
+    ):
         with pytest.raises(ServiceValidationError):
             await ssh.async_trust("web", 22, [bad], False)
     assert not ssh.known_hosts.exists()
 
 
 def test_config_aliases():
-    assert _aliases("Host nas *.lan\n  HostName 10.0.0.2\n  user=admin\nHost *\n  User x\nMatch all\n  Port 5\n") == [
-        {"name": "nas", "hostname": "10.0.0.2", "user": "admin", "port": ""}
-    ]
+    assert _aliases(
+        "Host nas *.lan\n  HostName 10.0.0.2\n  user=admin\nHost *\n  User x\nMatch all\n  Port 5\n"
+    ) == [{"name": "nas", "hostname": "10.0.0.2", "user": "admin", "port": ""}]
 
 
-@pytest.mark.parametrize(("output", "reason"), [
-    ("Connection closed by 10.0.0.2 port 22", "closed"),
-    ("kex_exchange_identification: read: Connection reset by peer", "closed"),
-    ("ssh: connect to host x port 22: Connection refused", "refused"),
-    ("ssh: Could not resolve hostname x: Name does not resolve", "resolve"),
-    ("root@x: Permission denied (publickey).\nConnection closed by 10.0.0.2", "denied"),
-    ("something new", "other"),
-])
+@pytest.mark.parametrize(
+    ("output", "reason"),
+    [
+        ("Connection closed by 10.0.0.2 port 22", "closed"),
+        ("kex_exchange_identification: read: Connection reset by peer", "closed"),
+        ("ssh: connect to host x port 22: Connection refused", "refused"),
+        ("ssh: Could not resolve hostname x: Name does not resolve", "resolve"),
+        ("root@x: Permission denied (publickey).\nConnection closed by 10.0.0.2", "denied"),
+        ("something new", "other"),
+    ],
+)
 async def test_reasons(hass, ssh, output, reason):
     ssh.dir.mkdir()
     keygen(ssh.dir / "k")
