@@ -119,9 +119,9 @@ class ScriptSensor(RestoreSensor):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if (last := await self.async_get_last_sensor_data()) is not None:
-            if last.native_value is not None:
-                self._value = str(last.native_value)
+        last = await self.async_get_last_sensor_data()
+        if last is not None and last.native_value is not None:
+            self._value = str(last.native_value)
         self._update()
 
         @callback

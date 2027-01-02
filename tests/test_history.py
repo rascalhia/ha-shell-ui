@@ -16,7 +16,7 @@ async def restart(hass):
     return hass.data[D]
 
 
-async def test_runs_survive_and_output_is_opt_in(hass, mgr, hass_storage):  # noqa: F811
+async def test_runs_survive_and_output_is_opt_in(hass, mgr, hass_storage):
     await mgr.async_save({"name": "plain", "content": "echo private; exit 3"})
     await mgr.async_save({"name": "kept", "content": "echo first; echo é >&2", "keep_output": True})
     for name in ("plain", "kept", "kept"):
@@ -36,7 +36,7 @@ async def test_runs_survive_and_output_is_opt_in(hass, mgr, hass_storage):  # no
     assert len(hass.data[D].runs["kept"]) == 3 and hass.data[D].runs["kept"][1].id == before[0]["id"]
 
 
-async def test_long_output_is_cut(hass, mgr):  # noqa: F811
+async def test_long_output_is_cut(hass, mgr):
     await mgr.async_save({"name": "g", "content": "head -c 50000 /dev/zero | tr '\\0' a; echo END", "keep_output": True})
     await call(hass, "g")
     assert not mgr.runs["g"][0].detail()["truncated"]
@@ -44,7 +44,7 @@ async def test_long_output_is_cut(hass, mgr):  # noqa: F811
     assert detail["truncated"] and len(detail["stdout"]) == 16 * 1024 and detail["stdout"].endswith("END\n")
 
 
-async def test_secrets_are_hidden_in_the_file(hass, mgr, hass_storage):  # noqa: F811
+async def test_secrets_are_hidden_in_the_file(hass, mgr, hass_storage):
     with open(hass.config.path("secrets.yaml"), "w") as file:
         file.write("token: hunter2x")
     await mgr.async_save({"name": "s", "content": "echo $t", "keep_output": True, "secrets": [{"name": "t", "secret": "token"}]})
@@ -54,11 +54,11 @@ async def test_secrets_are_hidden_in_the_file(hass, mgr, hass_storage):  # noqa:
 
 
 @pytest.mark.parametrize("bulk", [True, False])
-async def test_turning_it_off_erases_saved_outputs(hass, mgr, hass_storage, bulk):  # noqa: F811
+async def test_turning_it_off_erases_saved_outputs(hass, mgr, hass_storage, bulk):
     data = {"name": "k", "content": "echo private", "keep_output": True}
     await mgr.async_save(data)
     await call(hass, "k")
-    mgr = await restart(hass)  # noqa: F811
+    mgr = await restart(hass)
     assert hass_storage[H]["data"]["runs"][0]["stdout"]["text"] == "private\n"
     if bulk:
         await mgr.async_bulk(["k"], {"keep_output": False})
@@ -68,7 +68,7 @@ async def test_turning_it_off_erases_saved_outputs(hass, mgr, hass_storage, bulk
     assert "private" not in json.dumps(hass_storage[H])
 
 
-async def test_interrupted_run_shows_as_stopped(hass, mgr, hass_storage):  # noqa: F811
+async def test_interrupted_run_shows_as_stopped(hass, mgr, hass_storage):
     await mgr.async_save({"name": "i", "content": "sleep 30"})
     run = mgr.async_start("i", {}, "panel")
     await asyncio.sleep(0.2)
@@ -86,16 +86,16 @@ async def test_interrupted_run_shows_as_stopped(hass, mgr, hass_storage):  # noq
     new.async_start("i", {}, "panel").stop_event.set()
 
 
-async def test_deleting_a_script_erases_its_history(hass, mgr, hass_storage):  # noqa: F811
+async def test_deleting_a_script_erases_its_history(hass, mgr, hass_storage):
     await mgr.async_save({"name": "d", "content": "echo private", "keep_output": True})
     await call(hass, "d")
-    mgr = await restart(hass)  # noqa: F811
+    mgr = await restart(hass)
     await mgr.async_archive("d", True)
     await mgr.async_delete("d")
     assert hass_storage[H]["data"] == {"runs": []}
 
 
-async def test_restart_with_archived_scripts_logs_nothing(hass, mgr, caplog):  # noqa: F811
+async def test_restart_with_archived_scripts_logs_nothing(hass, mgr, caplog):
     await mgr.async_save({"name": "z", "content": "echo 1"})
     await mgr.async_archive("z", True)
     caplog.clear()

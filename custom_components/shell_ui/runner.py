@@ -257,7 +257,7 @@ async def execute(
         for task in (*readers, waiter, stopper):
             task.cancel()
         with suppress(Exception):
-            process._transport.close()  # noqa: SLF001
+            process._transport.close()
 
     run.returncode = process.returncode
     run.finish(status or (OK if process.returncode == 0 else ERROR))

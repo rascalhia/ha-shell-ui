@@ -1,10 +1,11 @@
 import asyncio
-import os
+from contextlib import suppress
+from pathlib import Path
 from unittest.mock import patch
 
-import pytest
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.setup import async_setup_component
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 D = "shell_ui"
@@ -64,10 +65,8 @@ async def test_timeout_kills_children(hass, mgr, tmp_path):
         await call(hass, "t")
     pid = int((tmp_path / "pid").read_text())
     await asyncio.sleep(0.2)
-    try:
-        assert open(f"/proc/{pid}/stat").read().split()[2] == "Z"
-    except FileNotFoundError:
-        pass
+    with suppress(FileNotFoundError):
+        assert Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z"
 
 
 async def test_stop_and_single(hass, mgr):

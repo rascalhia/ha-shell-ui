@@ -12,9 +12,6 @@ import re
 import shutil
 from typing import TYPE_CHECKING, Any
 
-import jinja2
-import jinja2.meta
-
 from homeassistant import config as conf_util
 from homeassistant.components import persistent_notification
 from homeassistant.core import (
@@ -31,6 +28,8 @@ from homeassistant.helpers.service import async_set_service_schema
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util, slugify
+import jinja2
+import jinja2.meta
 
 from . import runner, secrets
 from .const import (
@@ -448,7 +447,7 @@ class ShellUiManager:
     def _template_fields(self, command: str) -> list[dict[str, Any]]:
         """Find the variables the template expects to receive."""
         with suppress(jinja2.TemplateError, AttributeError):
-            env = Template(command, self.hass)._env  # noqa: SLF001
+            env = Template(command, self.hass)._env
             names = jinja2.meta.find_undeclared_variables(env.parse(command))
             return [
                 {"name": name}
