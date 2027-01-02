@@ -131,6 +131,4 @@ class ScriptSensor(RestoreSensor):
                 self._update()
                 self.async_write_ha_state()
 
-        self.async_on_remove(
-            async_dispatcher_connect(self.hass, SIGNAL_CHANGED, changed)
-        )
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_CHANGED, changed))

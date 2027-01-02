@@ -210,9 +210,7 @@ async def _terminate(process: asyncio.subprocess.Process) -> None:
     await _exited(process)
 
 
-async def execute(
-    run: Run, argv: list[str], env: dict[str, str], cwd: str, timeout: int
-) -> None:
+async def execute(run: Run, argv: list[str], env: dict[str, str], cwd: str, timeout: int) -> None:
     """Execute and fill in `run`. Only raises if cancelled."""
     try:
         process = await asyncio.create_subprocess_exec(

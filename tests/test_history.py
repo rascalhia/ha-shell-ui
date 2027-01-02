@@ -33,21 +33,40 @@ async def test_runs_survive_and_output_is_opt_in(hass, mgr, hass_storage):
     # A second restart changes nothing, and new runs go first
     assert (await restart(hass)).runs["kept"][0].detail() == detail
     await call(hass, "kept")
-    assert len(hass.data[D].runs["kept"]) == 3 and hass.data[D].runs["kept"][1].id == before[0]["id"]
+    assert (
+        len(hass.data[D].runs["kept"]) == 3 and hass.data[D].runs["kept"][1].id == before[0]["id"]
+    )
 
 
 async def test_long_output_is_cut(hass, mgr):
-    await mgr.async_save({"name": "g", "content": "head -c 50000 /dev/zero | tr '\\0' a; echo END", "keep_output": True})
+    await mgr.async_save(
+        {
+            "name": "g",
+            "content": "head -c 50000 /dev/zero | tr '\\0' a; echo END",
+            "keep_output": True,
+        }
+    )
     await call(hass, "g")
     assert not mgr.runs["g"][0].detail()["truncated"]
     detail = (await restart(hass)).runs["g"][0].detail()
-    assert detail["truncated"] and len(detail["stdout"]) == 16 * 1024 and detail["stdout"].endswith("END\n")
+    assert (
+        detail["truncated"]
+        and len(detail["stdout"]) == 16 * 1024
+        and detail["stdout"].endswith("END\n")
+    )
 
 
 async def test_secrets_are_hidden_in_the_file(hass, mgr, hass_storage):
     with open(hass.config.path("secrets.yaml"), "w") as file:
         file.write("token: hunter2x")
-    await mgr.async_save({"name": "s", "content": "echo $t", "keep_output": True, "secrets": [{"name": "t", "secret": "token"}]})
+    await mgr.async_save(
+        {
+            "name": "s",
+            "content": "echo $t",
+            "keep_output": True,
+            "secrets": [{"name": "t", "secret": "token"}],
+        }
+    )
     await call(hass, "s")
     assert (await restart(hass)).runs["s"][0].stdout.text() == "***\n"
     assert "hunter2x" not in json.dumps(hass_storage)

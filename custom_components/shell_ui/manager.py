@@ -143,9 +143,7 @@ class ShellUiManager:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         # private: only the Home Assistant user can read the file
-        self._store: Store[dict[str, Any]] = Store(
-            hass, STORAGE_VERSION, DOMAIN, private=True
-        )
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, DOMAIN, private=True)
         self._history: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}_history", private=True
         )
@@ -157,9 +155,7 @@ class ShellUiManager:
     async def async_load(self) -> None:
         data = await self._store.async_load() or {}
         # Scripts saved by older versions do not have every key
-        self.scripts = {
-            s["id"]: {**_NEW_KEYS, **s} for s in data.get("scripts", [])
-        }
+        self.scripts = {s["id"]: {**_NEW_KEYS, **s} for s in data.get("scripts", [])}
 
         def _available() -> list[str]:
             return [i for i in INTERPRETERS if i == "command" or shutil.which(i)]
@@ -221,8 +217,7 @@ class ShellUiManager:
         return {
             "interpreters": self.interpreters,
             "scripts": [
-                {k: v for k, v in s.items() if k not in hidden}
-                for s in self.scripts.values()
+                {k: v for k, v in s.items() if k not in hidden} for s in self.scripts.values()
             ],
             "runs": [r.summary() for runs in self.runs.values() for r in runs],
         }
@@ -237,9 +232,7 @@ class ShellUiManager:
         await self._commit([script])
         return script
 
-    def _build(
-        self, data: dict[str, Any], old: dict[str, Any] | None
-    ) -> dict[str, Any]:
+    def _build(self, data: dict[str, Any], old: dict[str, Any] | None) -> dict[str, Any]:
         """Validate the data and build the script, without storing it."""
         name = str(data.get("name") or "").strip()
         if not name:
@@ -323,8 +316,7 @@ class ShellUiManager:
             "format": EXPORT_FORMAT,
             "version": EXPORT_VERSION,
             "scripts": [
-                {key: self.get(script_id)[key] for key in EXPORT_KEYS}
-                for script_id in sorted(ids)
+                {key: self.get(script_id)[key] for key in EXPORT_KEYS} for script_id in sorted(ids)
             ],
         }
 
@@ -433,9 +425,7 @@ class ShellUiManager:
                     "description": "",
                     "interpreter": "command" if item["template"] else "sh",
                     "content": item["command"],
-                    "fields": self._template_fields(item["command"])
-                    if item["template"]
-                    else [],
+                    "fields": self._template_fields(item["command"]) if item["template"] else [],
                     # same behavior as shell_command
                     "timeout": DEFAULT_TIMEOUT,
                     "parallel": True,
@@ -450,9 +440,7 @@ class ShellUiManager:
             env = Template(command, self.hass)._env
             names = jinja2.meta.find_undeclared_variables(env.parse(command))
             return [
-                {"name": name}
-                for name in sorted(names - set(env.globals))
-                if _FIELD_RE.match(name)
+                {"name": name} for name in sorted(names - set(env.globals)) if _FIELD_RE.match(name)
             ]
         return []
 
@@ -517,9 +505,7 @@ class ShellUiManager:
         )
 
     @callback
-    def async_start(
-        self, script_id: str, data: dict[str, Any], source: str
-    ) -> runner.Run:
+    def async_start(self, script_id: str, data: dict[str, Any], source: str) -> runner.Run:
         """Validate and start a run in the background."""
         script = self.get(script_id)
         if script["archived"]:
@@ -544,9 +530,7 @@ class ShellUiManager:
         if script["interpreter"] == "command":
             # Same as shell_command: fixed program, only the arguments vary
             program, _, args = content.strip().partition(" ")
-            rendered = Template(args, self.hass).async_render(
-                variables=values, parse_result=False
-            )
+            rendered = Template(args, self.hass).async_render(variables=values, parse_result=False)
             content = f"{program} {rendered}"
         else:
             known = {f["name"] for f in script["fields"]}
@@ -577,9 +561,7 @@ class ShellUiManager:
         path = Path(self.hass.config.path("secrets.yaml"))
         return await self.hass.async_add_executor_job(secrets.read, path)
 
-    async def _secret_env(
-        self, run: runner.Run, wanted: list[dict[str, str]]
-    ) -> dict[str, str]:
+    async def _secret_env(self, run: runner.Run, wanted: list[dict[str, str]]) -> dict[str, str]:
         values = await self.async_secrets()
         if missing := sorted({w["secret"] for w in wanted} - set(values)):
             raise secrets.SecretsError(f"Not in secrets.yaml: {', '.join(missing)}")
@@ -637,9 +619,7 @@ class ShellUiManager:
             reason = "Tempo esgotado" if portuguese else "Timed out"
         else:
             reason = f"{'Código' if portuguese else 'Code'} {run.returncode}"
-        output = (run.stderr.text().strip() or run.stdout.text().strip())[
-            -MAX_NOTIFICATION:
-        ]
+        output = (run.stderr.text().strip() or run.stdout.text().strip())[-MAX_NOTIFICATION:]
         # A fence longer than any run of backticks in the output
         longest = max((len(x) for x in re.findall("`+", output)), default=0)
         fence = "`" * max(3, longest + 1)

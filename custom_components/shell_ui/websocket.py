@@ -66,13 +66,9 @@ def ws_subscribe(
     @callback
     def send() -> None:
         if manager := hass.data.get(DOMAIN):
-            connection.send_message(
-                websocket_api.event_message(msg["id"], manager.state())
-            )
+            connection.send_message(websocket_api.event_message(msg["id"], manager.state()))
 
-    connection.subscriptions[msg["id"]] = async_dispatcher_connect(
-        hass, SIGNAL_CHANGED, send
-    )
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_CHANGED, send)
     connection.send_result(msg["id"])
     send()
 
@@ -109,9 +105,7 @@ async def ws_export(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
     return manager.export(msg["ids"])
 
 
-@_command(
-    {vol.Required("type"): "shell_ui/import_file", vol.Required("scripts"): list}
-)
+@_command({vol.Required("type"): "shell_ui/import_file", vol.Required("scripts"): list})
 async def ws_import_file(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
     return await manager.async_import_file(msg["scripts"])
 
@@ -219,9 +213,7 @@ async def ws_ssh_scan(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
     }
 )
 async def ws_ssh_trust(manager: ShellUiManager, msg: dict[str, Any]) -> Any:
-    await manager.ssh.async_trust(
-        msg["host"], msg["port"], msg["keys"], msg["replace"]
-    )
+    await manager.ssh.async_trust(msg["host"], msg["port"], msg["keys"], msg["replace"])
 
 
 @_command(

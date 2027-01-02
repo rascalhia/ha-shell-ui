@@ -32,15 +32,27 @@ async def test_text(hass, mgr):
     assert hass.states.get(S).state == "a" * 255
 
 
-@pytest.mark.parametrize(("output", "state"), [
-    ("42", "42"), ("3.50", "3.5"), ("-1e2", "-100"), ("n/a", "unknown"), ("nan", "unknown"), ("inf", "unknown"), ("", "unknown"),
-])
+@pytest.mark.parametrize(
+    ("output", "state"),
+    [
+        ("42", "42"),
+        ("3.50", "3.5"),
+        ("-1e2", "-100"),
+        ("n/a", "unknown"),
+        ("nan", "unknown"),
+        ("inf", "unknown"),
+        ("", "unknown"),
+    ],
+)
 async def test_number(hass, mgr, output, state):
     await save(mgr, f"echo '{output}'", unit="%")
     await call(hass, "s")
     found = hass.states.get(S)
     assert found.state == state
-    assert found.attributes["unit_of_measurement"] == "%" and found.attributes["state_class"] == "measurement"
+    assert (
+        found.attributes["unit_of_measurement"] == "%"
+        and found.attributes["state_class"] == "measurement"
+    )
 
 
 async def test_option_creates_and_removes_the_sensor(hass, mgr):

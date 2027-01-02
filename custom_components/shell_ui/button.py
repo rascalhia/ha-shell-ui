@@ -54,9 +54,7 @@ class ScriptButton(ButtonEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         last = self._script["last_run"] or {}
-        running = any(
-            r.status == "running" for r in self._manager.runs.get(self._script_id, ())
-        )
+        running = any(r.status == "running" for r in self._manager.runs.get(self._script_id, ()))
         return {
             "running": running,
             "last_status": last.get("status"),
@@ -72,9 +70,7 @@ class ScriptButton(ButtonEntity):
             if self._script_id in self._manager.scripts:
                 self.async_write_ha_state()
 
-        self.async_on_remove(
-            async_dispatcher_connect(self.hass, SIGNAL_CHANGED, changed)
-        )
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_CHANGED, changed))
 
     async def async_press(self) -> None:
         self._manager.async_start(self._script_id, {}, "button")

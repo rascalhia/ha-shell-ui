@@ -188,9 +188,7 @@ class SshManager:
                         },
                     )
                     host["permanent"] = host["permanent"] and permanent
-                    host["keys"].append(
-                        {"type": kind, "fingerprint": fingerprint(key)}
-                    )
+                    host["keys"].append({"type": kind, "fingerprint": fingerprint(key)})
         return {
             "available": bool(shutil.which("ssh") and shutil.which("ssh-keyscan")),
             "dir": str(self.dir),
@@ -287,9 +285,7 @@ class SshManager:
     async def async_scan(self, host: str, port: int) -> dict[str, Any]:
         """Ask a host for its keys and compare them with the trusted ones."""
         self._check(host, port)
-        _, out, _ = await _run(
-            ["ssh-keyscan", "-T", "5", "-p", str(port), host], _SCAN_TIMEOUT
-        )
+        _, out, _ = await _run(["ssh-keyscan", "-T", "5", "-p", str(port), host], _SCAN_TIMEOUT)
         keys = {}
         for line in out.splitlines():
             parts = line.split()
@@ -332,9 +328,7 @@ class SshManager:
                 raise ShellUiError("ssh_invalid_host")
             new[kind] = key
         async with self._lock:
-            await self.hass.async_add_executor_job(
-                self._trust, host, port, new, replace
-            )
+            await self.hass.async_add_executor_job(self._trust, host, port, new, replace)
 
     def _trust(self, host: str, port: int, new: dict[str, str], replace: bool) -> None:
         name = host_name(host, port)

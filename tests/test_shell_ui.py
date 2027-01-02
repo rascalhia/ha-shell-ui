@@ -21,8 +21,10 @@ YAML = {
 async def mgr(hass, tmp_path, hass_storage):
     hass.config.config_dir = str(tmp_path)
     assert await async_setup_component(hass, "http", {})
-    with patch("homeassistant.components.frontend.async_setup", return_value=True), \
-         patch("homeassistant.components.panel_custom.async_setup", return_value=True):
+    with (
+        patch("homeassistant.components.frontend.async_setup", return_value=True),
+        patch("homeassistant.components.panel_custom.async_setup", return_value=True),
+    ):
         entry = MockConfigEntry(domain=D)
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -38,8 +40,13 @@ async def call(hass, name, data=None):
 
 
 async def test_multiline_and_fields(hass, mgr):
-    await mgr.async_save({"name": "Olá World", "content": 'for i in 1 2; do\n echo "$i $who"\ndone; pwd',
-                          "fields": [{"name": "who", "required": True}]})
+    await mgr.async_save(
+        {
+            "name": "Olá World",
+            "content": 'for i in 1 2; do\n echo "$i $who"\ndone; pwd',
+            "fields": [{"name": "who", "required": True}],
+        }
+    )
     r = await call(hass, "ola_world", {"who": "$(id); `id` ção"})
     assert r["stdout"] == f"1 $(id); `id` ção\n2 $(id); `id` ção\n{hass.config.config_dir}"
     with pytest.raises(ServiceValidationError):
@@ -60,7 +67,9 @@ async def test_nonzero(hass, mgr):
 
 
 async def test_timeout_kills_children(hass, mgr, tmp_path):
-    await mgr.async_save({"name": "t", "content": f"sleep 60 & echo $! > {tmp_path}/pid; wait", "timeout": 1})
+    await mgr.async_save(
+        {"name": "t", "content": f"sleep 60 & echo $! > {tmp_path}/pid; wait", "timeout": 1}
+    )
     with pytest.raises(HomeAssistantError):
         await call(hass, "t")
     pid = int((tmp_path / "pid").read_text())
@@ -99,7 +108,9 @@ async def test_cancelled_caller_stops_script(hass, mgr):
 
 
 async def test_big_output(hass, mgr):
-    await mgr.async_save({"name": "g", "content": "head -c 2000000 /dev/zero | tr '\\0' a; echo END"})
+    await mgr.async_save(
+        {"name": "g", "content": "head -c 2000000 /dev/zero | tr '\\0' a; echo END"}
+    )
     await call(hass, "g")
     d = mgr.runs["g"][0].detail()
     assert d["truncated"] and len(d["stdout"]) == 256 * 1024 and d["stdout"].endswith("END\n")
@@ -136,20 +147,34 @@ async def test_archive_versions_persist(hass, mgr, hass_storage):
 async def test_button(hass, mgr):
     await mgr.async_save({"name": "p", "content": "echo hi"})
     await hass.async_block_till_done()
-    await hass.services.async_call("button", "press", {"entity_id": "button.shell_ui_p"}, blocking=True)
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.shell_ui_p"}, blocking=True
+    )
     await mgr.runs["p"][0].task
     assert mgr.runs["p"][0].stdout.text() == "hi\n"
 
 
-async def test_websocket_admin_only(hass, mgr, hass_ws_client, hass_admin_user, hass_read_only_access_token):
+async def test_websocket_admin_only(
+    hass, mgr, hass_ws_client, hass_admin_user, hass_read_only_access_token
+):
     ws = await hass_ws_client(hass)
-    await ws.send_json({"id": 1, "type": "shell_ui/save", "data": {"name": "w", "content": "echo w"}})
+    await ws.send_json(
+        {"id": 1, "type": "shell_ui/save", "data": {"name": "w", "content": "echo w"}}
+    )
     assert (await ws.receive_json())["success"]
-    await ws.send_json({"id": 2, "type": "shell_ui/save", "data": {"name": "w", "content": "echo w"}})
+    await ws.send_json(
+        {"id": 2, "type": "shell_ui/save", "data": {"name": "w", "content": "echo w"}}
+    )
     assert (await ws.receive_json())["error"]["code"] == "id_exists"
     ro = await hass_ws_client(hass, hass_read_only_access_token)
-    for i, m in enumerate([{"type": "shell_ui/run", "script_id": "w"}, {"type": "shell_ui/subscribe"},
-                           {"type": "shell_ui/get", "script_id": "w"}], 1):
+    for i, m in enumerate(
+        [
+            {"type": "shell_ui/run", "script_id": "w"},
+            {"type": "shell_ui/subscribe"},
+            {"type": "shell_ui/get", "script_id": "w"},
+        ],
+        1,
+    ):
         await ro.send_json({"id": i, **m})
         assert (await ro.receive_json())["error"]["code"] == "unauthorized"
 
@@ -157,8 +182,14 @@ async def test_websocket_admin_only(hass, mgr, hass_ws_client, hass_admin_user, 
 async def test_action_descriptions(hass, mgr):
     from homeassistant.helpers.service import async_get_all_descriptions
 
-    await mgr.async_save({"name": "Disk usage", "description": "Show the disk", "content": "df",
-                          "fields": [{"name": "folder", "default": "/"}]})
+    await mgr.async_save(
+        {
+            "name": "Disk usage",
+            "description": "Show the disk",
+            "content": "df",
+            "fields": [{"name": "folder", "default": "/"}],
+        }
+    )
     d = (await async_get_all_descriptions(hass))[D]["disk_usage"]
     assert (d["name"], d["description"]) == ("Disk usage", "Show the disk")
     assert d["fields"]["folder"]["default"] == "/"
@@ -198,18 +229,23 @@ async def test_delete_admin_only(hass, mgr, hass_ws_client, hass_read_only_acces
     assert "w" in mgr.scripts
 
 
-@pytest.mark.parametrize(("interpreter", "good", "bad"), [
-    ("bash", "for i in 1 2; do\n echo $i\ndone", "if true; then\n echo 1"),
-    ("sh", "echo ok", "echo $(("),
-    ("python3", "print(1)", "def x(:\n  pass"),
-    ("command", "echo {{ states('sun.sun') }}", "echo {{ x "),
-    ("command", "echo 'a b'", "echo 'a b"),
-])
+@pytest.mark.parametrize(
+    ("interpreter", "good", "bad"),
+    [
+        ("bash", "for i in 1 2; do\n echo $i\ndone", "if true; then\n echo 1"),
+        ("sh", "echo ok", "echo $(("),
+        ("python3", "print(1)", "def x(:\n  pass"),
+        ("command", "echo {{ states('sun.sun') }}", "echo {{ x "),
+        ("command", "echo 'a b'", "echo 'a b"),
+    ],
+)
 async def test_check(hass, mgr, tmp_path, interpreter, good, bad):
     assert await mgr.async_check(interpreter, good) is None
     assert await mgr.async_check(interpreter, bad)
     # Checking never runs the script
-    assert interpreter == "command" or await mgr.async_check("bash", f"touch {tmp_path}/ran") is None
+    assert (
+        interpreter == "command" or await mgr.async_check("bash", f"touch {tmp_path}/ran") is None
+    )
     assert not (tmp_path / "ran").exists()
 
 
@@ -217,7 +253,11 @@ async def test_notify_on_failure(hass, mgr):
     from homeassistant.components import persistent_notification as pn
 
     def message(script_id):
-        return pn._async_get_or_create_notifications(hass).get(f"shell_ui_{script_id}", {}).get("message")
+        return (
+            pn._async_get_or_create_notifications(hass)
+            .get(f"shell_ui_{script_id}", {})
+            .get("message")
+        )
 
     await mgr.async_save({"name": "n", "content": "echo '```oops' >&2; exit 3", "notify": True})
     await mgr.async_save({"name": "quiet", "content": "exit 1"})
@@ -251,14 +291,24 @@ async def test_bulk(hass, mgr):
     assert mgr.scripts["x"]["notify"] and mgr.scripts["x"]["confirm"]
     assert mgr.scripts["x"]["content"] == "echo 1"
     # An error changes nothing
-    for ids, changes in ((["x", "nope"], {"timeout": 5}), (["x"], {"timeout": -1, "confirm": False})):
+    for ids, changes in (
+        (["x", "nope"], {"timeout": 5}),
+        (["x"], {"timeout": -1, "confirm": False}),
+    ):
         with pytest.raises(ServiceValidationError):
             await mgr.async_bulk(ids, changes)
     assert mgr.scripts["x"]["timeout"] == 1800 and mgr.scripts["x"]["confirm"]
 
 
 async def test_export_import_file(hass, mgr):
-    await mgr.async_save({"name": "b", "content": "echo 1", "timeout": 5, "fields": [{"name": "who", "default": "me"}]})
+    await mgr.async_save(
+        {
+            "name": "b",
+            "content": "echo 1",
+            "timeout": 5,
+            "fields": [{"name": "who", "default": "me"}],
+        }
+    )
     await mgr.async_save({"name": "a", "content": "echo a"})
     data = mgr.export(["b", "a"])
     assert [s["id"] for s in data["scripts"]] == ["a", "b"]
@@ -276,10 +326,17 @@ async def test_export_import_file(hass, mgr):
     assert hass.states.get("button.shell_ui_a").state == "unknown"
 
 
-@pytest.mark.parametrize("bad", [
-    "text", {"name": "x"}, {"id": "../x", "name": "x", "content": "x"}, {"id": "new", "name": "x", "content": "x"},
-    {"id": "y", "name": "y", "content": ""}, {"id": "y", "name": "y", "content": "x", "fields": ["z"]},
-])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "text",
+        {"name": "x"},
+        {"id": "../x", "name": "x", "content": "x"},
+        {"id": "new", "name": "x", "content": "x"},
+        {"id": "y", "name": "y", "content": ""},
+        {"id": "y", "name": "y", "content": "x", "fields": ["z"]},
+    ],
+)
 async def test_import_file_is_all_or_none(hass, mgr, bad):
     good = {"id": "new", "name": "New", "content": "echo 1"}
     with pytest.raises(ServiceValidationError):
