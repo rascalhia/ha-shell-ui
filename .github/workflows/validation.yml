@@ -12,24 +12,8 @@ on:
 permissions:
   contents: read
 
-# The names hassfest and hacs are required by the main branch rule
+# The main branch rule requires "validate / result" from here and "tests" from tests.yml
 jobs:
-  hassfest:
-    name: hassfest
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: home-assistant/actions/hassfest@07f46fd2e19967768b5fd3000f91f857452b767c # 2026.11.0
-
-  hacs:
-    name: hacs
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      # The HACS docs say to use main; the tags have not moved since 2022
-      - uses: hacs/action@main
-        with:
-          category: integration
+  # hassfest, HACS, ruff and the Python tests on the minimum, stable and beta Home Assistant
+  validate:
+    uses: rascalhia/ha-base/.github/workflows/validate.yml@07e78c20670244ce11279603af39353b940cbf0a # v1.0.0
